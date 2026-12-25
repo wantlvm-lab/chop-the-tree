@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#1e2a1f" />
+  <title>砍树</title>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Subtle edge vignette that reacts purely to physical chop impacts -->
+  <div id="impact-vignette" aria-hidden="true"></div>
+
+  <!-- Minimal top-right sound toggle only (no score, no HUD clutter) -->
+  <button id="sound-btn" type="button" aria-label="声音开关" title="声音开关">
+    <svg id="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+      <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+      <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+    </svg>
+    <svg id="icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+      <line x1="23" y1="9" x2="17" y2="15"></line>
+      <line x1="17" y1="9" x2="23" y2="15"></line>
+    </svg>
+  </button>
+
+  <!-- First-time subtle gesture hint; disappears permanently after 2 swings -->
+  <div id="swipe-hint" aria-hidden="true">
+    <span class="hint-arrow left">‹‹</span>
+    <span class="hint-label">横滑 · 点按或长按任意位置砍树</span>
+    <span class="hint-arrow right">››</span>
+  </div>
+
+  <!-- Clean loading veil -->
+  <div id="loading-veil">
+    <div class="loading-dot"></div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

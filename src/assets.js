@@ -1,0 +1,424 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+
+/**
+ * Loads CC0 Poly Haven assets (HDRI, axe model, fern models, PBR bark/floor maps),
+ * photographic/botanical 1024px alpha-cutout leaf & pine-needle bough PBR sets,
+ * and synthesizes concentric heartwood ring textures.
+ */
+export async function loadGameAssets(renderer) {
+  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const texLoader = new THREE.TextureLoader();
+  const gltfLoader = new GLTFLoader();
+  const hdrLoader = new HDRLoader();
+
+  const loadTex = async (url, isColor, repeatX = 1, repeatY = 1, clamp = false) => {
+    const tex = await texLoader.loadAsync(url);
+    tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.wrapS = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+    tex.wrapT = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+    if (!clamp) tex.repeat.set(repeatX, repeatY);
+    tex.anisotropy = maxAniso;
+    return tex;
+  };
+
+  const loadPbrSet = async (folder, rx = 1, ry = 1) => {
+    const [map, normalMap, roughnessMap] = await Promise.all([
+      loadTex(`./assets/textures/${folder}/diff.jpg`, true, rx, ry),
+      loadTex(`./assets/textures/${folder}/nor.jpg`, false, rx, ry),
+      loadTex(`./assets/textures/${folder}/rough.jpg`, false, rx, ry),
+    ]);
+    return { map, normalMap, roughnessMap };
+  };
+
+  const loadBoughSet = async (name) => {
+    const [map, normalMap] = await Promise.all([
+      loadTex(`./assets/textures/foliage/${name}_diff.png`, true, 1, 1, true),
+      loadTex(`./assets/textures/foliage/${name}_nor.jpg`, false, 1, 1, true),
+    ]);
+    return { map, normalMap };
+  };
+
+  const [
+    hdri,
+    axeGltf,
+    fernGltf,
+    pineBark,
+    platanusBark,
+    cedarBark,
+    forestFloor,
+    coniferBough,
+    oakBough,
+    birchBough,
+    mapleBough,
+  ] = await Promise.all([
+    hdrLoader.loadAsync('./assets/hdri/forest_clearing_1k.hdr').catch(() => null),
+    gltfLoader.loadAsync('./assets/models/wooden_axe_02/wooden_axe_02.gltf').catch(() => null),
+    gltfLoader.loadAsync('./assets/models/fern_02/fern_02.gltf').catch(() => null),
+    loadPbrSet('pine_bark', 1.6, 3.2),
+    loadPbrSet('bark_platanus', 1.5, 2.8),
+    loadPbrSet('chinese_cedar_bark', 1.8, 3.6),
+    loadPbrSet('forest_leaves_02', 14, 14),
+    loadBoughSet('conifer_bough'),
+    loadBoughSet('oak_bough'),
+    loadBoughSet('birch_bough'),
+    loadBoughSet('maple_bough'),
+  ]);
+
+  if (hdri) {
+    hdri.mapping = THREE.EquirectangularReflectionMapping;
+  }
+
+  // Extract individual fern clumps normalized to local origin
+  const fernPrototypes = [];
+  if (fernGltf) {
+    fernGltf.scene.updateMatrixWorld(true);
+    fernGltf.scene.children.forEach((child) => {
+      const clone = child.clone(true);
+      clone.position.set(0, 0, 0);
+      clone.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+          if (obj.material) {
+            obj.material.side = THREE.DoubleSide;
+            if (obj.material.alphaTest === 0) obj.material.alphaTest = 0.35;
+          }
+        }
+      });
+      fernPrototypes.push(clone);
+    });
+  }
+
+  // Shared PBR bark materials per species
+  const makeBarkMat = (set, tintHex, normalScale = 1.15, roughness = 0.92) =>
+    new THREE.MeshStandardMaterial({
+      color: new THREE.Color(tintHex),
+      map: set.map,
+      normalMap: set.normalMap,
+      normalScale: new THREE.Vector2(normalScale, normalScale),
+      roughnessMap: set.roughnessMap,
+      roughness,
+      metalness: 0.0,
+    });
+
+  const barkMaterials = {
+    pine: makeBarkMat(pineBark, 0xd8c9b8, 1.35, 0.94),
+    oak: makeBarkMat(pineBark, 0x9b8c7c, 1.5, 0.95),
+    birch: makeBarkMat(platanusBark, 0xf2ece2, 0.85, 0.86),
+    maple: makeBarkMat(platanusBark, 0xb8ad9e, 1.0, 0.9),
+    cedar: makeBarkMat(cedarBark, 0xd4a486, 1.4, 0.92),
+    redwood: makeBarkMat(cedarBark, 0xb97c5b, 1.55, 0.93),
+  };
+
+  // Shared uniform driving gentle GPU wind flutter across ALL leaves in the forest
+  const foliageWindUniform = { value: 0 };
+
+  const makeFoliageMat = (set, tintHex, emissiveHex, roughness = 0.74) => {
+    const mat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(tintHex),
+      map: set.map,
+      normalMap: set.normalMap,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      alphaTest: 0.36,
+      side: THREE.DoubleSide,
+      roughness,
+      metalness: 0.0,
+      emissive: new THREE.Color(emissiveHex),
+      emissiveIntensity: 0.16,
+    });
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWindTime = foliageWindUniform;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+           uniform float uWindTime;`
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           float flutterMask = clamp(uv.y, 0.0, 1.0);
+           vec4 wPos = modelMatrix * vec4(transformed, 1.0);
+           float gust = sin(uWindTime * 2.1 + wPos.x * 0.75 + wPos.z * 0.55 + wPos.y * 0.35);
+           float ripple = cos(uWindTime * 4.3 + wPos.x * 1.9 - wPos.z * 1.4);
+           transformed.x += (gust * 0.055 + ripple * 0.018) * flutterMask;
+           transformed.y += (ripple * 0.022) * flutterMask;
+           transformed.z += (gust * 0.04) * flutterMask;`
+        );
+    };
+    return mat;
+  };
+
+  const foliageMaterials = {
+    pine: makeFoliageMat(coniferBough, 0xdde8d6, 0x264824, 0.76),
+    cedar: makeFoliageMat(coniferBough, 0xc8dcc4, 0x1e3c20, 0.78),
+    redwood: makeFoliageMat(coniferBough, 0xbfd4b8, 0x1a381d, 0.78),
+    oak: makeFoliageMat(oakBough, 0xe8f0da, 0x2b4a1c, 0.7),
+    birch: makeFoliageMat(birchBough, 0xf2f7e2, 0x3f6422, 0.66),
+    maple: makeFoliageMat(mapleBough, 0xffeede, 0x6b2c10, 0.68),
+  };
+
+  // Reusable 3D arched crossed-frond botanical cluster geometries (zero flat squares, zero green balls!)
+  const foliageGeos = {
+    coniferFrond: createCurvedConiferFrondGeo(),
+    broadleafCluster: createCurvedBroadleafClusterGeo(),
+  };
+
+  // Synthesize crisp fresh inner heartwood materials (concentric growth rings + fibrous wood grain)
+  const heartwoodMaterials = {
+    pine: createHeartwoodMaterial({
+      sapwood: '#f0d8a8',
+      heartwood: '#d9a464',
+      ringDark: '#a56e35',
+      cambium: '#5f4024',
+      aniso: maxAniso,
+    }),
+    birch: createHeartwoodMaterial({
+      sapwood: '#f7ead0',
+      heartwood: '#e8cfa0',
+      ringDark: '#bfa06e',
+      cambium: '#735b3d',
+      aniso: maxAniso,
+    }),
+    oak: createHeartwoodMaterial({
+      sapwood: '#e7cf9e',
+      heartwood: '#ba884e',
+      ringDark: '#7a5024',
+      cambium: '#4c341d',
+      aniso: maxAniso,
+    }),
+    maple: createHeartwoodMaterial({
+      sapwood: '#f3dec0',
+      heartwood: '#d9a774',
+      ringDark: '#9e683b',
+      cambium: '#5e3d24',
+      aniso: maxAniso,
+    }),
+    cedar: createHeartwoodMaterial({
+      sapwood: '#f2d9b1',
+      heartwood: '#c76f43',
+      ringDark: '#873d1f',
+      cambium: '#4f2817',
+      aniso: maxAniso,
+    }),
+    redwood: createHeartwoodMaterial({
+      sapwood: '#efd3a8',
+      heartwood: '#b04e32',
+      ringDark: '#6e2716',
+      cambium: '#421e14',
+      aniso: maxAniso,
+    }),
+  };
+
+  const dustTexture = createSoftDustTexture();
+
+  return {
+    hdri,
+    axeScene: axeGltf ? axeGltf.scene : null,
+    fernPrototypes,
+    forestFloor,
+    barkMaterials,
+    foliageMaterials,
+    foliageGeos,
+    foliageWindUniform,
+    heartwoodMaterials,
+    dustTexture,
+  };
+}
+
+/**
+ * Gravity-arched, crossed 2-card 3D conifer pine/cedar bough frond.
+ * Base anchored at (0,0,0), sweeps outward along +X while drooping slightly along -Y.
+ */
+function createCurvedConiferFrondGeo() {
+  const parts = [];
+  const makeCard = (rollAngle, liftY) => {
+    const g = new THREE.PlaneGeometry(1.0, 1.35, 3, 4);
+    // Anchor base at y=0, tip at y=1.35, then bend & sweep outward along +X
+    g.translate(0, 0.675, 0);
+    const pos = g.attributes.position;
+    const norm = g.attributes.normal;
+    for (let i = 0; i < pos.count; i++) {
+      const lx = pos.getX(i); // lateral [-0.5..0.5]
+      const ly = pos.getY(i); // length [0..1.35]
+      const t = ly / 1.35;
+      // Natural gentle upward cup laterally + graceful gravity droop along bough length
+      const archZ = -t * t * 0.28 + (lx * lx) * 0.16;
+      pos.setXYZ(i, lx, ly, archZ);
+    }
+    g.computeVertexNormals();
+    // Tilt so stem runs from (0,0,0) outward along +X (with slight upward crown lift)
+    g.rotateZ(-Math.PI * 0.44);
+    g.rotateX(rollAngle);
+    g.translate(0, liftY, 0);
+    // Blend vertex normals slightly upward so sunlit needles wrap smoothly without dark harsh faces
+    for (let i = 0; i < norm.count; i++) {
+      const nx = norm.getX(i);
+      const ny = norm.getY(i);
+      const nz = norm.getZ(i);
+      const v = new THREE.Vector3(nx * 0.55, ny * 0.55 + 0.72, nz * 0.55).normalize();
+      norm.setXYZ(i, v.x, v.y, v.z);
+    }
+    return g;
+  };
+
+  parts.push(makeCard(0.32, 0));
+  parts.push(makeCard(-0.36, 0.04));
+  // One horizontal wide layered needle fan card across the top
+  const flat = makeCard(Math.PI * 0.5, 0.06);
+  parts.push(flat);
+
+  const merged = BufferGeometryUtils.mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+
+/**
+ * 3-card curved, crossed 3D botanical leaf-branchlet cluster with volumetric outward normals.
+ * Looks full, organic, and richly backlit from every viewing angle (zero paper-flat look!).
+ */
+function createCurvedBroadleafClusterGeo() {
+  const parts = [];
+  const angles = [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3];
+
+  for (let k = 0; k < angles.length; k++) {
+    const g = new THREE.PlaneGeometry(1.15, 1.15, 3, 3);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      // Gentle dome curvature so each leafy sprig cups outward naturally
+      const z = -(x * x + y * y) * 0.24;
+      pos.setXYZ(i, x, y, z);
+    }
+    g.rotateX(0.28 * (k % 2 === 0 ? 1 : -1));
+    g.rotateY(angles[k]);
+    g.rotateZ((k - 1) * 0.22);
+
+    // Spherical crown-outward normals so sunlight wraps naturally across the whole leaf cluster!
+    g.computeVertexNormals();
+    const norm = g.attributes.normal;
+    for (let i = 0; i < pos.count; i++) {
+      const v = new THREE.Vector3(pos.getX(i), pos.getY(i) + 0.45, pos.getZ(i)).normalize();
+      norm.setXYZ(i, v.x, v.y, v.z);
+    }
+    parts.push(g);
+  }
+
+  const merged = BufferGeometryUtils.mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+
+/**
+ * Procedural 512x512 inner wood cross-section & cut-plane PBR material:
+ * realistic annual growth rings, subtle radial cracks/rays, fibrous texture, and cambium edge.
+ */
+function createHeartwoodMaterial({ sapwood, heartwood, ringDark, cambium, aniso }) {
+  const size = 512;
+  const colCanvas = document.createElement('canvas');
+  colCanvas.width = colCanvas.height = size;
+  const ctx = colCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d');
+
+  const cSap = new THREE.Color(sapwood);
+  const cHeart = new THREE.Color(heartwood);
+  const cRing = new THREE.Color(ringDark);
+  const cCamb = new THREE.Color(cambium);
+  const tmp = new THREE.Color();
+
+  const img = ctx.createImageData(size, size);
+  const bImg = bCtx.createImageData(size, size);
+  const d = img.data;
+  const bd = bImg.data;
+
+  const p1 = 1.7, p2 = 3.1, p3 = 5.3;
+
+  for (let y = 0; y < size; y++) {
+    const ny = (y / size) * 2 - 1;
+    for (let x = 0; x < size; x++) {
+      const nx = (x / size) * 2 - 1;
+      const rRaw = Math.hypot(nx, ny);
+      const ang = Math.atan2(ny, nx);
+
+      const wobble =
+        0.025 * Math.sin(ang * 3 + p1) +
+        0.015 * Math.cos(ang * 5 - p2) +
+        0.008 * Math.sin(ang * 9 + p3);
+      const r = rRaw + wobble;
+
+      const heartMix = THREE.MathUtils.smoothstep(r, 0.25, 0.78);
+      tmp.copy(cHeart).lerp(cSap, heartMix);
+
+      const ringPhase = (r * 19.5 + r * r * 6.0) * Math.PI * 2;
+      const ringWave = Math.pow(0.5 + 0.5 * Math.sin(ringPhase), 3.6);
+      tmp.lerp(cRing, ringWave * 0.44);
+
+      const ray = Math.pow(Math.abs(Math.sin(ang * 38 + Math.sin(r * 12) * 0.6)), 10) * 0.14;
+      const fiberNoise =
+        (Math.sin(nx * 140 + Math.sin(ny * 18) * 2.4) * 0.5 +
+          Math.cos(ny * 95 + nx * 35) * 0.5) *
+        0.045;
+      const chisel = Math.sin(ny * 28 + nx * 5) * 0.025;
+
+      tmp.offsetHSL(0, 0, fiberNoise + chisel - ray * 0.4);
+
+      const edgeMix = THREE.MathUtils.smoothstep(r, 0.9, 1.02);
+      tmp.lerp(cCamb, edgeMix * 0.72);
+
+      const idx = (y * size + x) * 4;
+      d[idx] = Math.min(255, Math.max(0, Math.round(tmp.r * 255)));
+      d[idx + 1] = Math.min(255, Math.max(0, Math.round(tmp.g * 255)));
+      d[idx + 2] = Math.min(255, Math.max(0, Math.round(tmp.b * 255)));
+      d[idx + 3] = 255;
+
+      const h = 128 + ringWave * 38 + fiberNoise * 420 + chisel * 560 - ray * 50;
+      const bv = Math.min(255, Math.max(0, Math.round(h)));
+      bd[idx] = bd[idx + 1] = bd[idx + 2] = bv;
+      bd[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+
+  const map = new THREE.CanvasTexture(colCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+  map.anisotropy = aniso;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.ClampToEdgeWrapping;
+  bumpMap.anisotropy = aniso;
+
+  return new THREE.MeshStandardMaterial({
+    map,
+    bumpMap,
+    bumpScale: 0.022,
+    roughness: 0.78,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  });
+}
+
+function createSoftDustTexture() {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+  g.addColorStop(0, 'rgba(255, 248, 232, 0.92)');
+  g.addColorStop(0.45, 'rgba(235, 218, 185, 0.46)');
+  g.addColorStop(1, 'rgba(220, 200, 168, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}

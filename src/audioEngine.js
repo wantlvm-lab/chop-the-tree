@@ -1,0 +1,484 @@
+/**
+ * Procedural Web Audio woodland foley engine + mobile haptic feedback.
+ * Engineered specifically for bulletproof playback on iOS Safari (even with silent switch on),
+ * WeChat/WKWebView, Android Chrome, and Desktop browsers.
+ */
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+export class ChopAudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.compressor = null;
+    this.noiseBuffer = null;
+    this.muted = false;
+    this.ambienceStarted = false;
+    this.htmlAudioUnlocked = false;
+    this.silentHtmlAudio = null;
+
+    this._bindMobileUnlockListeners();
+  }
+
+  _bindMobileUnlockListeners() {
+    if (typeof window === 'undefined') return;
+    const onGesture = () => {
+      this.unlock();
+    };
+    // iOS Safari reliably unlocks Web Audio inside touchstart / touchend / click
+    for (const evt of ['touchstart', 'touchend', 'pointerdown', 'click', 'keydown']) {
+      window.addEventListener(evt, onGesture, { capture: true, passive: true });
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.ctx && this.ctx.state !== 'running') {
+        this.ctx.resume().catch(() => {});
+      }
+    });
+  }
+
+  unlock() {
+    // 1. iOS Safari 17+: switch audio session to 'playback' so Web Audio works even with physical mute switch ON
+    try {
+      if (typeof navigator !== 'undefined' && navigator.audioSession) {
+        if (navigator.audioSession.type !== 'playback') {
+          navigator.audioSession.type = 'playback';
+        }
+      }
+    } catch {
+      // ignore if unsupported
+    }
+
+    // 2. HTML5 <audio> silent clip unlock (promotes iOS <17 & WKWebView audio session to media playback)
+    if (!this.htmlAudioUnlocked && typeof Audio !== 'undefined') {
+      try {
+        if (!this.silentHtmlAudio) {
+          this.silentHtmlAudio = new Audio(SILENT_WAV_DATA_URI);
+          this.silentHtmlAudio.setAttribute('playsinline', '');
+          this.silentHtmlAudio.playsInline = true;
+          this.silentHtmlAudio.volume = 0.01;
+        }
+        const p = this.silentHtmlAudio.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            this.htmlAudioUnlocked = true;
+          }).catch(() => {});
+        } else {
+          this.htmlAudioUnlocked = true;
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    // 3. Create / resume Web Audio context synchronously inside gesture
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
+
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.value = -10;
+      this.compressor.knee.value = 18;
+      this.compressor.ratio.value = 4;
+      this.compressor.attack.value = 0.003;
+      this.compressor.release.value = 0.14;
+
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : 0.95;
+
+      this.master.connect(this.compressor);
+      this.compressor.connect(this.ctx.destination);
+      this.noiseBuffer = this._createNoiseBuffer(2.0);
+    }
+
+    // 4. Synchronous 1-sample silent buffer kick wakes iOS WebKit audio hardware immediately
+    if (this.ctx.state !== 'running') {
+      try {
+        const tiny = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
+        const src = this.ctx.createBufferSource();
+        src.buffer = tiny;
+        src.connect(this.ctx.destination);
+        src.start(0);
+      } catch {
+        // ignore
+      }
+
+      const res = this.ctx.resume();
+      if (res && typeof res.then === 'function') {
+        res
+          .then(() => {
+            if (!this.ambienceStarted && this.ctx && this.ctx.state === 'running') {
+              this.ambienceStarted = true;
+              this._startForestAmbience();
+            }
+          })
+          .catch(() => {});
+      }
+    } else if (!this.ambienceStarted) {
+      this.ambienceStarted = true;
+      this._startForestAmbience();
+    }
+  }
+
+  _ensureRunning() {
+    if (this.muted) return false;
+    if (!this.ctx) this.unlock();
+    if (!this.ctx) return false;
+    if (this.ctx.state !== 'running') {
+      this.ctx.resume().catch(() => {});
+    }
+    return true;
+  }
+
+  setMuted(muted) {
+    this.muted = muted;
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(muted ? 0 : 0.95, this.ctx.currentTime, 0.03);
+    }
+  }
+
+  toggleMute() {
+    this.setMuted(!this.muted);
+    return this.muted;
+  }
+
+  vibrate(pattern) {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate(pattern);
+      } catch {
+        // Ignore on unsupported browsers
+      }
+    }
+  }
+
+  _createNoiseBuffer(seconds) {
+    const sampleRate = this.ctx.sampleRate;
+    const len = Math.floor(sampleRate * seconds);
+    const buf = this.ctx.createBuffer(1, len, sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    return buf;
+  }
+
+  _makePanner(panVal) {
+    if (typeof this.ctx.createStereoPanner === 'function') {
+      const p = this.ctx.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, panVal));
+      return p;
+    }
+    return this.ctx.createGain();
+  }
+
+  _startForestAmbience() {
+    try {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      src.loop = true;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 420;
+      filter.Q.value = 0.7;
+
+      const lfo = this.ctx.createOscillator();
+      lfo.frequency.value = 0.14;
+      const lfoGain = this.ctx.createGain();
+      lfoGain.gain.value = 180;
+      lfo.connect(lfoGain);
+      lfoGain.connect(filter.frequency);
+      lfo.start();
+
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0.035;
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.master);
+      src.start();
+    } catch {
+      // ignore
+    }
+  }
+
+  /**
+   * Stereo-swept axe air whoosh matching left->right or right->left swing direction.
+   */
+  playWhoosh(side) {
+    if (!this._ensureRunning()) return;
+    const t = this.ctx.currentTime + 0.003;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(280, t);
+    filter.frequency.exponentialRampToValueAtTime(1150, t + 0.085);
+    filter.frequency.exponentialRampToValueAtTime(340, t + 0.16);
+    filter.Q.value = 1.5;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(0.24, t + 0.065);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.165);
+
+    const panner = this._makePanner(side === 'left' ? -0.55 : 0.55);
+    if (panner.pan) {
+      panner.pan.linearRampToValueAtTime(side === 'left' ? 0.3 : -0.3, t + 0.14);
+    }
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(panner);
+    panner.connect(this.master);
+    src.start(t);
+    src.stop(t + 0.18);
+  }
+
+  /**
+   * Visceral multi-layer wood chop impact tuned to trunk radius & remaining wood core.
+   * Includes warm mid-bass + crisp high-mid wood crack so it punches clearly even on phone speakers.
+   */
+  playChopImpact({ side, radius, severed, creaking, remainingRatio }) {
+    if (severed) {
+      this.vibrate([48, 16, 75, 22, 36]);
+    } else if (creaking) {
+      this.vibrate([26, 14, 42, 18, 20]);
+    } else {
+      const heavy = radius > 0.36;
+      this.vibrate(heavy ? [24, 10, 38] : [18, 10, 24]);
+    }
+
+    if (!this._ensureRunning()) return;
+    const t = this.ctx.currentTime + 0.003;
+    const pan = side === 'left' ? -0.3 : 0.3;
+    const panner = this._makePanner(pan);
+    panner.connect(this.master);
+
+    const sizeFactor = Math.max(0.55, Math.min(2.0, radius / 0.3));
+    const baseFreq = (195 / Math.pow(sizeFactor, 0.65)) * (0.94 + Math.random() * 0.12);
+    const hollowBoost = 1 + (1 - remainingRatio) * 0.18;
+
+    // Layer 1: Warm resonant wooden body THUNK (audible on both phone speakers & headphones)
+    const bodyOsc = this.ctx.createOscillator();
+    bodyOsc.type = 'triangle';
+    bodyOsc.frequency.setValueAtTime(baseFreq * 1.55 * hollowBoost, t);
+    bodyOsc.frequency.exponentialRampToValueAtTime(baseFreq * 0.52, t + 0.12);
+
+    const bodyGain = this.ctx.createGain();
+    bodyGain.gain.setValueAtTime(0.82, t);
+    bodyGain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+
+    bodyOsc.connect(bodyGain);
+    bodyGain.connect(panner);
+    bodyOsc.start(t);
+    bodyOsc.stop(t + 0.16);
+
+    // Sub-bass punch for larger trees & headphones
+    const subOsc = this.ctx.createOscillator();
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(115 / Math.pow(sizeFactor, 0.4), t);
+    subOsc.frequency.exponentialRampToValueAtTime(42, t + 0.15);
+    const subGain = this.ctx.createGain();
+    subGain.gain.setValueAtTime(0.5 * Math.min(1.35, sizeFactor), t);
+    subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
+    subOsc.connect(subGain);
+    subGain.connect(panner);
+    subOsc.start(t);
+    subOsc.stop(t + 0.18);
+
+    // Layer 2: Crisp steel-biting-wood CRACK transient (cuts cleanly through mobile speakers)
+    const crackSrc = this.ctx.createBufferSource();
+    crackSrc.buffer = this.noiseBuffer;
+    const crackFilter = this.ctx.createBiquadFilter();
+    crackFilter.type = 'bandpass';
+    crackFilter.frequency.setValueAtTime(1550 / Math.pow(sizeFactor, 0.22), t);
+    crackFilter.Q.value = 1.6;
+    const crackGain = this.ctx.createGain();
+    crackGain.gain.setValueAtTime(0.9, t);
+    crackGain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+    crackSrc.connect(crackFilter);
+    crackFilter.connect(crackGain);
+    crackGain.connect(panner);
+    crackSrc.start(t);
+    crackSrc.stop(t + 0.07);
+
+    // Layer 3: Chip-splinter scatter ticks
+    for (let i = 0; i < 3; i++) {
+      const delay = 0.02 + i * 0.028 + Math.random() * 0.02;
+      const chipSrc = this.ctx.createBufferSource();
+      chipSrc.buffer = this.noiseBuffer;
+      const cf = this.ctx.createBiquadFilter();
+      cf.type = 'highpass';
+      cf.frequency.value = 2200 + i * 500;
+      const cg = this.ctx.createGain();
+      cg.gain.setValueAtTime(0.22, t + delay);
+      cg.gain.exponentialRampToValueAtTime(0.001, t + delay + 0.026);
+      chipSrc.connect(cf);
+      cf.connect(cg);
+      cg.connect(panner);
+      chipSrc.start(t + delay);
+      chipSrc.stop(t + delay + 0.032);
+    }
+
+    if (creaking) {
+      this._playTimberCreak(t + 0.06, 0.34, sizeFactor);
+    }
+
+    if (severed) {
+      this._playSeverSnap(t + 0.015, sizeFactor);
+    }
+  }
+
+  _playTimberCreak(startTime, duration, sizeFactor) {
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    const f0 = 165 / Math.pow(sizeFactor, 0.32);
+    osc.frequency.setValueAtTime(f0, startTime);
+    osc.frequency.linearRampToValueAtTime(f0 * 0.74, startTime + duration * 0.55);
+    osc.frequency.linearRampToValueAtTime(f0 * 1.15, startTime + duration);
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 580;
+    bp.Q.value = 4.8;
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, startTime);
+    g.gain.linearRampToValueAtTime(0.28, startTime + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+    osc.connect(bp);
+    bp.connect(g);
+    g.connect(this.master);
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.03);
+  }
+
+  _playSeverSnap(t, sizeFactor) {
+    for (let i = 0; i < 4; i++) {
+      const dt = i * 0.055 + Math.random() * 0.02;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1900 - i * 280, t + dt);
+      bp.Q.value = 2.2;
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.75 - i * 0.09, t + dt);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.088);
+
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.master);
+      src.start(t + dt);
+      src.stop(t + dt + 0.1);
+    }
+
+    this._playTimberCreak(t + 0.04, 0.52, sizeFactor);
+
+    const rush = this.ctx.createBufferSource();
+    rush.buffer = this.noiseBuffer;
+    const rf = this.ctx.createBiquadFilter();
+    rf.type = 'bandpass';
+    rf.frequency.setValueAtTime(320, t + 0.25);
+    rf.frequency.exponentialRampToValueAtTime(1200, t + 1.1);
+    rf.Q.value = 0.85;
+
+    const rg = this.ctx.createGain();
+    rg.gain.setValueAtTime(0.001, t + 0.2);
+    rg.gain.linearRampToValueAtTime(0.32, t + 0.95);
+    rg.gain.exponentialRampToValueAtTime(0.001, t + 1.35);
+
+    rush.connect(rf);
+    rf.connect(rg);
+    rg.connect(this.master);
+    rush.start(t + 0.2);
+    rush.stop(t + 1.4);
+  }
+
+  /**
+   * Heavy earth-shaking ground crash boom + branch snaps when the felled tree lands!
+   */
+  playGroundCrash(mass = 1.0) {
+    const heavy = mass > 1.3;
+    this.vibrate(heavy ? [95, 28, 65, 24, 38] : [65, 24, 42, 20, 22]);
+
+    if (!this._ensureRunning()) return;
+    const t = this.ctx.currentTime + 0.003;
+    const power = Math.min(1.75, Math.max(0.65, mass * 0.85));
+
+    // Sub + mid-bass earth thump (punches on both phone speakers & headphones)
+    const boom = this.ctx.createOscillator();
+    boom.type = 'triangle';
+    boom.frequency.setValueAtTime(115 / Math.pow(power, 0.25), t);
+    boom.frequency.exponentialRampToValueAtTime(32, t + 0.42);
+    const boomGain = this.ctx.createGain();
+    boomGain.gain.setValueAtTime(0.92 * Math.min(1.25, power), t);
+    boomGain.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
+    boom.connect(boomGain);
+    boomGain.connect(this.master);
+    boom.start(t);
+    boom.stop(t + 0.5);
+
+    const crash = this.ctx.createBufferSource();
+    crash.buffer = this.noiseBuffer;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1250, t);
+    lp.frequency.exponentialRampToValueAtTime(190, t + 0.55);
+    const cg = this.ctx.createGain();
+    cg.gain.setValueAtTime(0.85 * Math.min(1.3, power), t);
+    cg.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
+    crash.connect(lp);
+    lp.connect(cg);
+    cg.connect(this.master);
+    crash.start(t);
+    crash.stop(t + 0.68);
+
+    for (let i = 0; i < 6; i++) {
+      const delay = 0.03 + i * 0.06 + Math.random() * 0.04;
+      const snap = this.ctx.createBufferSource();
+      snap.buffer = this.noiseBuffer;
+      const sf = this.ctx.createBiquadFilter();
+      sf.type = 'bandpass';
+      sf.frequency.value = 1150 + Math.random() * 1600;
+      sf.Q.value = 2.4;
+      const sg = this.ctx.createGain();
+      sg.gain.setValueAtTime(0.3 * Math.min(1.3, power), t + delay);
+      sg.gain.exponentialRampToValueAtTime(0.001, t + delay + 0.06);
+      snap.connect(sf);
+      sf.connect(sg);
+      sg.connect(this.master);
+      snap.start(t + delay);
+      snap.stop(t + delay + 0.075);
+    }
+  }
+
+  /**
+   * Crisp leafy forest-floor footstep crunch while striding up to the next tree.
+   */
+  playFootstep() {
+    if (!this._ensureRunning()) return;
+    const t = this.ctx.currentTime + 0.003;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 820 + Math.random() * 340;
+    bp.Q.value = 1.1;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.15, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.master);
+    src.start(t);
+    src.stop(t + 0.095);
+  }
+}

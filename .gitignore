@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.DS_Store
+promo/output/video-raw.mp4
+promo/output/master.wav
+promo/output/events.json
+promo/output/keyframes/
