@@ -16,8 +16,10 @@ const { chromium } = require('/opt/homebrew/lib/node_modules/playwright/index.js
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(HERE, '..');
 const OUT_DIR = path.join(HERE, 'output');
+const TMP_DIR = '/tmp/chop-tree-promo';
 const KEYFRAMES_DIR = path.join(OUT_DIR, 'keyframes');
 fs.mkdirSync(KEYFRAMES_DIR, { recursive: true });
+fs.mkdirSync(TMP_DIR, { recursive: true });
 
 const CSS_W = 540;
 const CSS_H = 960;
@@ -25,8 +27,8 @@ const DPR = 2; // 1080 x 1920 crisp 9:16
 const FPS = 60;
 const DT = 1 / FPS;
 const PORT = 5218;
-const VIDEO_RAW = path.join(OUT_DIR, 'video-raw.mp4');
-const EVENTS_JSON = path.join(OUT_DIR, 'events.json');
+const VIDEO_RAW = path.join(TMP_DIR, 'video-raw.mp4');
+const EVENTS_JSON = path.join(TMP_DIR, 'events.json');
 const THUMB_PNG = path.join(OUT_DIR, 'thumbnail-1080x1920.png');
 
 function startViteServer() {
@@ -60,7 +62,7 @@ function startFfmpeg(outPath) {
     '-f', 'image2pipe', '-vcodec', 'png', '-framerate', String(FPS), '-i', '-',
     '-vf', 'scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
     '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-    '-c:v', 'libx264', '-preset', 'fast', '-crf', '13', '-profile:v', 'high', '-level', '4.2',
+    '-c:v', 'libx264', '-preset', 'fast', '-crf', '20', '-profile:v', 'high', '-level', '4.2',
     '-movflags', '+faststart', '-an', outPath,
   ];
   const proc = spawn('ffmpeg', args, { stdio: ['pipe', 'inherit', 'pipe'] });
@@ -414,10 +416,10 @@ async function main() {
     }
 
     // =========================================================================
-    // SHOT 1 (0.0s - 5.2s): OPENING TITLE + SUNLIT PINE 3-CHOP FELL!
+    // SHOT 1: OPENING TITLE + SUNLIT PINE 3-CHOP FELL!
     // =========================================================================
     customEvents.push({ t: 0.05, type: 'titleIn' });
-    await runFrames(54, async (i) => {
+    await runFrames(48, async (i) => {
       const t = Math.min(1, i / 12);
       const scale = 1.12 - 0.12 * (1 - Math.pow(1 - t, 3));
       await setOverlay({
@@ -428,27 +430,26 @@ async function main() {
       });
     });
 
-    // Fade opening softly while landing first left->right and right->left chops
     await setOverlay({ openingOpacity: 0, captionOpacity: 1, captionText: '左右横砍 · 真实 V 型切口', bottomOpacity: 0.9, bottomText: '从左往右 / 从右往左 皆可下斧' });
-    await doChop('left', 1.04, 24, '01_pine_left');
-    await doChop('right', 1.04, 24);
-    await doChop('left', 1.04, 22); // Severs pine!
+    for (let k = 0; k < 6; k++) {
+      const side = k % 2 === 0 ? 'left' : 'right';
+      const st = await doChop(side, 1.04, 28, k === 0 ? '01_pine_left' : null);
+      if (st && st.severed) break;
+    }
 
-    // Watch pine crack, topple, crash, and stride naturally up to Woodland Oak!
     await waitUntilChopping(240, '大树小树各不相同', '顺着林间小路走近下一棵', false, '02_pine_fall');
 
     // =========================================================================
     // SHOT 2: WOODLAND OAK — ARBITRARY HEIGHT MULTI-NOTCH CHOPPING!
     // =========================================================================
     await setOverlay({ captionOpacity: 1, captionText: '任意高度自由下斧', bottomOpacity: 0.92, bottomText: '高处留缺口 · 低处直接砍断' });
-    await doChop('left', 1.62, 23);  // High left notch!
-    await doChop('right', 1.62, 23, '03_oak_high_notch'); // High right notch!
-    await doChop('left', 0.72, 22);  // Now chop LOW!
-    await doChop('right', 0.72, 22);
-    await doChop('left', 0.72, 22);
-    await doChop('right', 0.72, 22);
-    await doChop('left', 0.72, 22);
-    await doChop('right', 0.72, 20); // Snaps cleanly at LOW cut while high notch stays on falling trunk!
+    await doChop('left', 1.62, 28);
+    await doChop('right', 1.62, 28, '03_oak_high_notch');
+    for (let k = 0; k < 10; k++) {
+      const side = k % 2 === 0 ? 'left' : 'right';
+      const st = await doChop(side, 0.72, 27);
+      if (st && st.severed) break;
+    }
 
     await waitUntilChopping(240, '一斧到底 · 断口木刺崩裂', '细树两三斧即断', false, '04_oak_fall');
 
@@ -456,8 +457,11 @@ async function main() {
     // SHOT 3: SLENDER SILVER BIRCH — 2-HIT WHIPPY SNAP!
     // =========================================================================
     await setOverlay({ captionOpacity: 1, captionText: '细白桦 · 两斧利落砍断', bottomOpacity: 0.9, bottomText: '树干弹性晃动 · 震落漫天枝叶' });
-    await doChop('right', 1.06, 23);
-    await doChop('left', 1.06, 20); // Instant 2-hit snap!
+    for (let k = 0; k < 5; k++) {
+      const side = k % 2 === 0 ? 'right' : 'left';
+      const st = await doChop(side, 1.06, 27);
+      if (st && st.severed) break;
+    }
 
     await waitUntilChopping(240, '巨型古杉 · 长按连砍震撼倒地', '重斧咬木顿帧 + 机身震感', true, '05_birch_fall');
 
@@ -465,13 +469,13 @@ async function main() {
     // SHOT 4: CLIMAX — ANCIENT REDWOOD RAPID LONG-PRESS COMBO & EARTHQUAKE CRASH!
     // =========================================================================
     await setOverlay({ captionOpacity: 1, captionText: '巨型古杉 · 长按连砍', climax: true, bottomOpacity: 0.92, bottomText: '按住任意一侧即可持续挥斧' });
-    for (let k = 0; k < 10; k++) {
+    for (let k = 0; k < 14; k++) {
       const side = k < 4 ? 'left' : k < 8 ? 'right' : k % 2 === 0 ? 'left' : 'right';
-      const st = await doChop(side, 1.04, 21, k === 7 ? '06_redwood_deep' : null, k === 7);
+      const st = await doChop(side, 1.04, 27, k === 7 ? '06_redwood_deep' : null, k === 7);
       if (st && st.severed) break;
     }
 
-    // Watch the colossal redwood groan, snap, topple dramatically, and crash with huge dust & leaves!
+    // Watch the colossal redwood groan, snap, topple dramatically, and crash!
     let redwoodFallSaved = false;
     for (let i = 0; i < 125; i++) {
       const st = await page.evaluate((dt) => window.__promoApi.step(dt), DT);
@@ -489,7 +493,6 @@ async function main() {
       if (!redwoodFallSaved && st.fallAngle >= 0.55) {
         redwoodFallSaved = true;
         fs.writeFileSync(path.join(KEYFRAMES_DIR, '07_redwood_fall.png'), buf);
-        // Also use dramatic redwood snap frame as hero thumbnail if crisp!
         fs.writeFileSync(THUMB_PNG, buf);
       }
       frame++;

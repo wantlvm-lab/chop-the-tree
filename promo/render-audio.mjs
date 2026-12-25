@@ -13,10 +13,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const OUT_DIR = path.join(HERE, 'output');
-const EVENTS_JSON = path.join(OUT_DIR, 'events.json');
-const MASTER_WAV = path.join(OUT_DIR, 'master.wav');
+const TMP_DIR = '/tmp/chop-tree-promo';
+const EVENTS_JSON = path.join(TMP_DIR, 'events.json');
+const MASTER_WAV = path.join(TMP_DIR, 'master.wav');
 
 const SR = 48000;
 const meta = JSON.parse(fs.readFileSync(EVENTS_JSON, 'utf8'));
