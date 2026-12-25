@@ -236,7 +236,7 @@ export async function loadGameAssets(renderer) {
 function createCurvedConiferFrondGeo() {
   const parts = [];
   const makeCard = (rollAngle, liftY) => {
-    const g = new THREE.PlaneGeometry(1.0, 1.35, 3, 4);
+    const g = new THREE.PlaneGeometry(1.0, 1.35, 2, 2);
     // Anchor base at y=0, tip at y=1.35, then bend & sweep outward along +X
     g.translate(0, 0.675, 0);
     const pos = g.attributes.position;
@@ -285,7 +285,7 @@ function createCurvedBroadleafClusterGeo() {
   const angles = [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3];
 
   for (let k = 0; k < angles.length; k++) {
-    const g = new THREE.PlaneGeometry(1.15, 1.15, 3, 3);
+    const g = new THREE.PlaneGeometry(1.15, 1.15, 2, 2);
     const pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);

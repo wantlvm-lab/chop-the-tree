@@ -7,9 +7,10 @@ import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
  * as the player strides from one chopped tree to the next.
  */
 export class ForestWorld {
-  constructor(scene, assets) {
+  constructor(scene, assets, isMobile = false) {
     this.scene = scene;
     this.assets = assets;
+    this.isMobile = isMobile;
     this.decorItems = [];
     this.shafts = [];
     this.swayTrees = [];
@@ -78,17 +79,19 @@ export class ForestWorld {
     this.sunLight = new THREE.DirectionalLight(0xfff1d2, 2.75);
     this.sunLight.position.set(16, 26, -12);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    const shadowRes = this.isMobile ? 1024 : 2048;
+    this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     const sc = this.sunLight.shadow.camera;
-    sc.left = -16;
-    sc.right = 16;
-    sc.top = 18;
-    sc.bottom = -16;
+    const frust = this.isMobile ? 11 : 16;
+    sc.left = -frust;
+    sc.right = frust;
+    sc.top = frust + 2;
+    sc.bottom = -frust;
     sc.near = 2;
-    sc.far = 72;
+    sc.far = 65;
     this.sunLight.shadow.bias = -0.0003;
     this.sunLight.shadow.normalBias = 0.028;
-    this.sunLight.shadow.radius = 2.5;
+    this.sunLight.shadow.radius = this.isMobile ? 1.5 : 2.5;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
@@ -325,20 +328,21 @@ export class ForestWorld {
     const spanZ = 95;
     this.forestSpanZ = spanZ;
 
-    // 68 lush botanical woodland trees sharing pooled geometries & materials
-    for (let i = 0; i < 68; i++) {
+    // Mobile trims distant background count & skips alpha-discard shadow passes on distant crowns (massive GPU/thermal win!)
+    const bgTreeCount = this.isMobile ? 42 : 68;
+    for (let i = 0; i < bgTreeCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       const x = side * (4.4 + ((i * 23) % 24) * 1.05);
-      const z = 14 - (i / 68) * spanZ + Math.sin(i * 3.1) * 1.4;
+      const z = 14 - (i / bgTreeCount) * spanZ + Math.sin(i * 3.1) * 1.4;
 
       const proto = bgProtos[i % bgProtos.length];
       const tree = new THREE.Group();
       const barkMesh = new THREE.Mesh(proto.barkGeo, proto.barkMat);
-      barkMesh.castShadow = true;
+      barkMesh.castShadow = !this.isMobile;
       barkMesh.receiveShadow = true;
       const folMesh = new THREE.Mesh(proto.folGeo, proto.folMat);
-      folMesh.castShadow = true;
-      folMesh.receiveShadow = true;
+      folMesh.castShadow = !this.isMobile;
+      folMesh.receiveShadow = !this.isMobile;
       tree.add(barkMesh, folMesh);
 
       const sc = 0.85 + ((i * 11) % 10) * 0.045;
@@ -352,12 +356,16 @@ export class ForestWorld {
 
     // Lush CC0 Poly Haven fern clumps lining the clearing edges
     if (this.assets.fernPrototypes.length > 0) {
-      for (let i = 0; i < 40; i++) {
+      const fernCount = this.isMobile ? 22 : 40;
+      for (let i = 0; i < fernCount; i++) {
         const side = i % 2 === 0 ? -1 : 1;
         const x = side * (2.2 + ((i * 19) % 11) * 0.65);
-        const z = 10 - (i / 40) * spanZ;
+        const z = 10 - (i / fernCount) * spanZ;
         const proto = this.assets.fernPrototypes[i % this.assets.fernPrototypes.length];
         const fern = proto.clone(true);
+        if (this.isMobile) {
+          fern.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+        }
         const s = 1.05 + ((i * 7) % 10) * 0.08;
         fern.scale.setScalar(s);
         fern.position.set(x, this._groundY(x, z) - 0.04, z);

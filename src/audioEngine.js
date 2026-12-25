@@ -12,6 +12,8 @@ export class ChopAudioEngine {
     this.master = null;
     this.compressor = null;
     this.noiseBuffer = null;
+    this.panLeft = null;
+    this.panRight = null;
     this.muted = false;
     this.ambienceStarted = false;
     this.htmlAudioUnlocked = false;
@@ -89,6 +91,16 @@ export class ChopAudioEngine {
       this.master.connect(this.compressor);
       this.compressor.connect(this.ctx.destination);
       this.noiseBuffer = this._createNoiseBuffer(2.0);
+
+      // Reusable static left/right panners (zero per-chop StereoPannerNode leaks on iOS WebKit!)
+      if (typeof this.ctx.createStereoPanner === 'function') {
+        this.panLeft = this.ctx.createStereoPanner();
+        this.panLeft.pan.value = -0.3;
+        this.panLeft.connect(this.master);
+        this.panRight = this.ctx.createStereoPanner();
+        this.panRight.pan.value = 0.3;
+        this.panRight.connect(this.master);
+      }
     }
 
     // 4. Synchronous 1-sample silent buffer kick wakes iOS WebKit audio hardware immediately
@@ -163,13 +175,10 @@ export class ChopAudioEngine {
     return buf;
   }
 
-  _makePanner(panVal) {
-    if (typeof this.ctx.createStereoPanner === 'function') {
-      const p = this.ctx.createStereoPanner();
-      p.pan.value = Math.max(-1, Math.min(1, panVal));
-      return p;
-    }
-    return this.ctx.createGain();
+  _getPanDest(side) {
+    if (side === 'left' && this.panLeft) return this.panLeft;
+    if (side === 'right' && this.panRight) return this.panRight;
+    return this.master;
   }
 
   _startForestAmbience() {
@@ -204,6 +213,21 @@ export class ChopAudioEngine {
   }
 
   /**
+   * Explicitly disconnects transient Web Audio nodes on ended to prevent iOS WebKit audio-thread buildup.
+   */
+  _autoCleanup(sourceNode, nodesToDisconnect) {
+    sourceNode.onended = () => {
+      for (const n of nodesToDisconnect) {
+        try {
+          n.disconnect();
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }
+
+  /**
    * Stereo-swept axe air whoosh matching left->right or right->left swing direction.
    */
   playWhoosh(side) {
@@ -225,22 +249,18 @@ export class ChopAudioEngine {
     gain.gain.linearRampToValueAtTime(0.24, t + 0.065);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.165);
 
-    const panner = this._makePanner(side === 'left' ? -0.55 : 0.55);
-    if (panner.pan) {
-      panner.pan.linearRampToValueAtTime(side === 'left' ? 0.3 : -0.3, t + 0.14);
-    }
-
+    const dest = this._getPanDest(side);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(panner);
-    panner.connect(this.master);
+    gain.connect(dest);
+    this._autoCleanup(src, [src, filter, gain]);
     src.start(t);
     src.stop(t + 0.18);
   }
 
   /**
    * Visceral multi-layer wood chop impact tuned to trunk radius & remaining wood core.
-   * Includes warm mid-bass + crisp high-mid wood crack so it punches clearly even on phone speakers.
+   * Explicitly disconnects every transient node on completion for zero mobile audio slowdown!
    */
   playChopImpact({ side, radius, severed, creaking, remainingRatio }) {
     if (severed) {
@@ -254,30 +274,27 @@ export class ChopAudioEngine {
 
     if (!this._ensureRunning()) return;
     const t = this.ctx.currentTime + 0.003;
-    const pan = side === 'left' ? -0.3 : 0.3;
-    const panner = this._makePanner(pan);
-    panner.connect(this.master);
+    const dest = this._getPanDest(side);
 
     const sizeFactor = Math.max(0.55, Math.min(2.0, radius / 0.3));
     const baseFreq = (195 / Math.pow(sizeFactor, 0.65)) * (0.94 + Math.random() * 0.12);
     const hollowBoost = 1 + (1 - remainingRatio) * 0.18;
 
-    // Layer 1: Warm resonant wooden body THUNK (audible on both phone speakers & headphones)
+    // Layer 1: Warm resonant wooden body THUNK
     const bodyOsc = this.ctx.createOscillator();
     bodyOsc.type = 'triangle';
     bodyOsc.frequency.setValueAtTime(baseFreq * 1.55 * hollowBoost, t);
     bodyOsc.frequency.exponentialRampToValueAtTime(baseFreq * 0.52, t + 0.12);
-
     const bodyGain = this.ctx.createGain();
     bodyGain.gain.setValueAtTime(0.82, t);
     bodyGain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
-
     bodyOsc.connect(bodyGain);
-    bodyGain.connect(panner);
+    bodyGain.connect(dest);
+    this._autoCleanup(bodyOsc, [bodyOsc, bodyGain]);
     bodyOsc.start(t);
     bodyOsc.stop(t + 0.16);
 
-    // Sub-bass punch for larger trees & headphones
+    // Sub-bass punch
     const subOsc = this.ctx.createOscillator();
     subOsc.type = 'sine';
     subOsc.frequency.setValueAtTime(115 / Math.pow(sizeFactor, 0.4), t);
@@ -286,11 +303,12 @@ export class ChopAudioEngine {
     subGain.gain.setValueAtTime(0.5 * Math.min(1.35, sizeFactor), t);
     subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
     subOsc.connect(subGain);
-    subGain.connect(panner);
+    subGain.connect(dest);
+    this._autoCleanup(subOsc, [subOsc, subGain]);
     subOsc.start(t);
     subOsc.stop(t + 0.18);
 
-    // Layer 2: Crisp steel-biting-wood CRACK transient (cuts cleanly through mobile speakers)
+    // Layer 2: Crisp steel-biting-wood CRACK transient
     const crackSrc = this.ctx.createBufferSource();
     crackSrc.buffer = this.noiseBuffer;
     const crackFilter = this.ctx.createBiquadFilter();
@@ -302,24 +320,26 @@ export class ChopAudioEngine {
     crackGain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
     crackSrc.connect(crackFilter);
     crackFilter.connect(crackGain);
-    crackGain.connect(panner);
+    crackGain.connect(dest);
+    this._autoCleanup(crackSrc, [crackSrc, crackFilter, crackGain]);
     crackSrc.start(t);
     crackSrc.stop(t + 0.07);
 
-    // Layer 3: Chip-splinter scatter ticks
-    for (let i = 0; i < 3; i++) {
-      const delay = 0.02 + i * 0.028 + Math.random() * 0.02;
+    // Layer 3: Chip-splinter scatter ticks (2 tight clicks)
+    for (let i = 0; i < 2; i++) {
+      const delay = 0.024 + i * 0.032 + Math.random() * 0.015;
       const chipSrc = this.ctx.createBufferSource();
       chipSrc.buffer = this.noiseBuffer;
       const cf = this.ctx.createBiquadFilter();
       cf.type = 'highpass';
-      cf.frequency.value = 2200 + i * 500;
+      cf.frequency.value = 2300 + i * 550;
       const cg = this.ctx.createGain();
       cg.gain.setValueAtTime(0.22, t + delay);
       cg.gain.exponentialRampToValueAtTime(0.001, t + delay + 0.026);
       chipSrc.connect(cf);
       cf.connect(cg);
-      cg.connect(panner);
+      cg.connect(dest);
+      this._autoCleanup(chipSrc, [chipSrc, cf, cg]);
       chipSrc.start(t + delay);
       chipSrc.stop(t + delay + 0.032);
     }
@@ -354,28 +374,30 @@ export class ChopAudioEngine {
     osc.connect(bp);
     bp.connect(g);
     g.connect(this.master);
+    this._autoCleanup(osc, [osc, bp, g]);
     osc.start(startTime);
     osc.stop(startTime + duration + 0.03);
   }
 
   _playSeverSnap(t, sizeFactor) {
-    for (let i = 0; i < 4; i++) {
-      const dt = i * 0.055 + Math.random() * 0.02;
+    for (let i = 0; i < 3; i++) {
+      const dt = i * 0.058 + Math.random() * 0.02;
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
 
       const bp = this.ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(1900 - i * 280, t + dt);
+      bp.frequency.setValueAtTime(1900 - i * 320, t + dt);
       bp.Q.value = 2.2;
 
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.75 - i * 0.09, t + dt);
+      g.gain.setValueAtTime(0.75 - i * 0.1, t + dt);
       g.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.088);
 
       src.connect(bp);
       bp.connect(g);
       g.connect(this.master);
+      this._autoCleanup(src, [src, bp, g]);
       src.start(t + dt);
       src.stop(t + dt + 0.1);
     }
@@ -398,6 +420,7 @@ export class ChopAudioEngine {
     rush.connect(rf);
     rf.connect(rg);
     rg.connect(this.master);
+    this._autoCleanup(rush, [rush, rf, rg]);
     rush.start(t + 0.2);
     rush.stop(t + 1.4);
   }
@@ -413,7 +436,6 @@ export class ChopAudioEngine {
     const t = this.ctx.currentTime + 0.003;
     const power = Math.min(1.75, Math.max(0.65, mass * 0.85));
 
-    // Sub + mid-bass earth thump (punches on both phone speakers & headphones)
     const boom = this.ctx.createOscillator();
     boom.type = 'triangle';
     boom.frequency.setValueAtTime(115 / Math.pow(power, 0.25), t);
@@ -423,6 +445,7 @@ export class ChopAudioEngine {
     boomGain.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
     boom.connect(boomGain);
     boomGain.connect(this.master);
+    this._autoCleanup(boom, [boom, boomGain]);
     boom.start(t);
     boom.stop(t + 0.5);
 
@@ -438,23 +461,25 @@ export class ChopAudioEngine {
     crash.connect(lp);
     lp.connect(cg);
     cg.connect(this.master);
+    this._autoCleanup(crash, [crash, lp, cg]);
     crash.start(t);
     crash.stop(t + 0.68);
 
-    for (let i = 0; i < 6; i++) {
-      const delay = 0.03 + i * 0.06 + Math.random() * 0.04;
+    for (let i = 0; i < 4; i++) {
+      const delay = 0.03 + i * 0.075 + Math.random() * 0.03;
       const snap = this.ctx.createBufferSource();
       snap.buffer = this.noiseBuffer;
       const sf = this.ctx.createBiquadFilter();
       sf.type = 'bandpass';
-      sf.frequency.value = 1150 + Math.random() * 1600;
+      sf.frequency.value = 1150 + Math.random() * 1500;
       sf.Q.value = 2.4;
       const sg = this.ctx.createGain();
-      sg.gain.setValueAtTime(0.3 * Math.min(1.3, power), t + delay);
+      sg.gain.setValueAtTime(0.32 * Math.min(1.3, power), t + delay);
       sg.gain.exponentialRampToValueAtTime(0.001, t + delay + 0.06);
       snap.connect(sf);
       sf.connect(sg);
       sg.connect(this.master);
+      this._autoCleanup(snap, [snap, sf, sg]);
       snap.start(t + delay);
       snap.stop(t + delay + 0.075);
     }
@@ -478,6 +503,7 @@ export class ChopAudioEngine {
     src.connect(bp);
     bp.connect(g);
     g.connect(this.master);
+    this._autoCleanup(src, [src, bp, g]);
     src.start(t);
     src.stop(t + 0.095);
   }

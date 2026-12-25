@@ -9,15 +9,16 @@ import * as THREE from 'three';
  * - Soft sunlit sawdust & earth-impact dust puffs
  */
 export class ImpactVfx {
-  constructor(scene, assets) {
+  constructor(scene, assets, isMobile = false) {
     this.scene = scene;
     this.assets = assets;
+    this.isMobile = isMobile;
 
     this._dummy = new THREE.Object3D();
     this._color = new THREE.Color();
 
-    // 1. Pooled 3D wood chips & splinters (InstancedMesh, 260 max)
-    this.maxChips = 260;
+    // 1. Pooled 3D wood chips & splinters (InstancedMesh)
+    this.maxChips = isMobile ? 150 : 260;
     this.chipCursor = 0;
     const chipGeo = new THREE.BoxGeometry(1, 1, 1);
     // Taper into an organic faceted wood chip wedge
@@ -40,7 +41,7 @@ export class ImpactVfx {
       }),
       this.maxChips
     );
-    this.chipMesh.castShadow = true;
+    this.chipMesh.castShadow = !isMobile;
     this.chipMesh.receiveShadow = true;
     this.chipMesh.frustumCulled = false;
     this.scene.add(this.chipMesh);

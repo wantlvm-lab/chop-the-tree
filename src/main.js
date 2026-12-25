@@ -25,13 +25,21 @@ const soundBtn = document.getElementById('sound-btn');
 const iconSoundOn = document.getElementById('icon-sound-on');
 const iconSoundOff = document.getElementById('icon-sound-off');
 
-// Renderer setup (r184+ best practices: PCFShadowMap, ACESFilmicToneMapping, capped DPR)
+const IS_MOBILE =
+  !PROMO_MODE &&
+  (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches));
+const MAX_DPR = IS_MOBILE ? 1.5 : 2;
+const MAX_QUEUED_TREES = IS_MOBILE ? 2 : 3;
+const MAX_FALLEN_TREES = IS_MOBILE ? 1 : 2;
+
+// Renderer setup (mobile caps DPR at 1.5 to prevent Retina GPU overheating & thermal throttling)
 const renderer = new THREE.WebGLRenderer({
   canvas,
-  antialias: true,
+  antialias: !IS_MOBILE,
   powerPreference: 'high-performance',
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.04;
@@ -193,7 +201,7 @@ function updateCameraProjection() {
   camera.fov = baseFov + camShake.fovPunch;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
 
   // Re-adjust standing distance softly if orientation changed while standing
   if (activeTree && gamePhase === 'chopping') {
@@ -235,16 +243,18 @@ function spawnNextTreeInQueue() {
 function advanceToNextTree() {
   const prevFallX = activeTree ? activeTree.fallDirXZ.x : 1;
   if (activeTree) {
+    // Drop shadow casting on the felled tree immediately as we walk past it
+    activeTree.disableShadows();
     fallenTrees.push(activeTree);
-    // Clean up old felled trees far behind camera to keep memory & draw calls flat forever
-    while (fallenTrees.length > 4) {
+    // Keep strictly at most MAX_FALLEN_TREES behind camera & dispose GPU buffers immediately!
+    while (fallenTrees.length > MAX_FALLEN_TREES) {
       const old = fallenTrees.shift();
       scene.remove(old.group);
       old.dispose();
     }
   }
 
-  while (treeQueue.length < 4) {
+  while (treeQueue.length < MAX_QUEUED_TREES) {
     spawnNextTreeInQueue();
   }
 
@@ -697,12 +707,12 @@ function animate() {
 // ==========================================
 async function init() {
   assets = await loadGameAssets(renderer);
-  world = new ForestWorld(scene, assets);
-  vfx = new ImpactVfx(scene, assets);
+  world = new ForestWorld(scene, assets, IS_MOBILE);
+  vfx = new ImpactVfx(scene, assets, IS_MOBILE);
   axe = new FirstPersonAxe(camera, assets.axeScene);
 
-  // Spawn initial standing trees along the sunlit trail
-  for (let i = 0; i < 4; i++) {
+  // Spawn only the active tree + tight upcoming queue (constant GPU load from tree #1 to #1000!)
+  for (let i = 0; i < MAX_QUEUED_TREES + 1; i++) {
     spawnNextTreeInQueue();
   }
 

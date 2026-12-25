@@ -1211,11 +1211,20 @@ export class ChoppableTree {
     if (foliageGeos.length > 0) {
       const mergedFoliage = BufferGeometryUtils.mergeGeometries(foliageGeos, false);
       foliageGeos.forEach((g) => g.dispose());
-      const foliageMesh = new THREE.Mesh(mergedFoliage, this.foliageMat);
-      foliageMesh.castShadow = true;
-      foliageMesh.receiveShadow = true;
-      this.canopySpringGroup.add(foliageMesh);
+      this.foliageMesh = new THREE.Mesh(mergedFoliage, this.foliageMat);
+      this.foliageMesh.castShadow = true;
+      this.foliageMesh.receiveShadow = true;
+      this.canopySpringGroup.add(this.foliageMesh);
     }
+  }
+
+  /**
+   * Drops shadow casting once a felled tree is resting behind the player to free shadow-pass fill rate.
+   */
+  disableShadows() {
+    this.group.traverse((child) => {
+      if (child.isMesh) child.castShadow = false;
+    });
   }
 
   /**
@@ -1373,6 +1382,8 @@ export class ChoppableTree {
   }
 
   dispose() {
+    this.crashCallback = null;
+    this.cuts.length = 0;
     this.group.traverse((child) => {
       if (child.isMesh) {
         if (child.geometry) child.geometry.dispose();
@@ -1383,6 +1394,7 @@ export class ChoppableTree {
             m.dispose();
           }
         }
+        if (typeof child.dispose === 'function') child.dispose();
       }
     });
   }
