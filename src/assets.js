@@ -8,78 +8,110 @@ import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
  * photographic/botanical 1024px alpha-cutout leaf & pine-needle bough PBR sets,
  * and synthesizes concentric heartwood ring textures.
  */
-export async function loadGameAssets(renderer) {
+export async function loadGameAssets(renderer, onHdriReady = null) {
   const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
   const texLoader = new THREE.TextureLoader();
   const gltfLoader = new GLTFLoader();
   const hdrLoader = new HDRLoader();
 
-  const loadTex = async (url, isColor, repeatX = 1, repeatY = 1, clamp = false) => {
-    const tex = await texLoader.loadAsync(url);
+  const pendingPromises = [];
+  const withTimeout = (promise, ms) =>
+    Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(null), ms))]);
+
+  const loadTex = (url, isColor, repeatX = 1, repeatY = 1, clamp = false) => {
+    const clones = [];
+    let settled = false;
+    let resolveFn;
+    const done = new Promise((res) => {
+      resolveFn = res;
+    });
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolveFn(tex);
+    };
+    const tex = texLoader.load(
+      url,
+      () => {
+        tex.needsUpdate = true;
+        for (const c of clones) c.needsUpdate = true;
+        finish();
+      },
+      undefined,
+      () => finish()
+    );
     tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     tex.wrapS = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
     tex.wrapT = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
     if (!clamp) tex.repeat.set(repeatX, repeatY);
     tex.anisotropy = maxAniso;
+    tex._trackClone = (c) => clones.push(c);
+    pendingPromises.push(done);
     return tex;
   };
 
-  const loadPbrSet = async (folder, rx = 1, ry = 1, hasMetal = false) => {
-    const loads = [
-      loadTex(`./assets/textures/${folder}/diff.jpg`, true, rx, ry),
-      loadTex(`./assets/textures/${folder}/nor.jpg`, false, rx, ry),
-      loadTex(`./assets/textures/${folder}/rough.jpg`, false, rx, ry),
-    ];
-    if (hasMetal) {
-      loads.push(loadTex(`./assets/textures/${folder}/metal.jpg`, false, rx, ry));
-    }
-    const [map, normalMap, roughnessMap, metalnessMap] = await Promise.all(loads);
-    return { map, normalMap, roughnessMap, metalnessMap: metalnessMap || null };
+  const loadPbrSet = (folder, rx = 1, ry = 1, hasMetal = false) => ({
+    map: loadTex(`./assets/textures/${folder}/diff.jpg`, true, rx, ry),
+    normalMap: loadTex(`./assets/textures/${folder}/nor.jpg`, false, rx, ry),
+    roughnessMap: loadTex(`./assets/textures/${folder}/rough.jpg`, false, rx, ry),
+    metalnessMap: hasMetal ? loadTex(`./assets/textures/${folder}/metal.jpg`, false, rx, ry) : null,
+  });
+
+  const clonePbrSet = (src, rx, ry) => {
+    const cloneOne = (t) => {
+      if (!t) return null;
+      const c = t.clone();
+      c.repeat.set(rx, ry);
+      c.needsUpdate = true;
+      if (t._trackClone) t._trackClone(c);
+      return c;
+    };
+    return {
+      map: cloneOne(src.map),
+      normalMap: cloneOne(src.normalMap),
+      roughnessMap: cloneOne(src.roughnessMap),
+      metalnessMap: cloneOne(src.metalnessMap),
+    };
   };
 
-  const loadBoughSet = async (name) => {
-    const [map, normalMap] = await Promise.all([
-      loadTex(`./assets/textures/foliage/${name}_diff.png`, true, 1, 1, true),
-      loadTex(`./assets/textures/foliage/${name}_nor.jpg`, false, 1, 1, true),
-    ]);
-    return { map, normalMap };
-  };
+  const loadBoughSet = (name) => ({
+    map: loadTex(`./assets/textures/foliage/${name}_diff.png`, true, 1, 1, true),
+    normalMap: loadTex(`./assets/textures/foliage/${name}_nor.jpg`, false, 1, 1, true),
+  });
 
-  const [
-    hdri,
-    axeGltf,
-    fernGltf,
-    pineBark,
-    platanusBark,
-    cedarBark,
-    worldTreeBark,
-    stoneRock,
-    ironMetal,
-    forestFloor,
-    coniferBough,
-    oakBough,
-    birchBough,
-    mapleBough,
-  ] = await Promise.all([
-    hdrLoader.loadAsync('./assets/hdri/forest_clearing_1k.hdr').catch(() => null),
-    gltfLoader.loadAsync('./assets/models/wooden_axe_02/wooden_axe_02.gltf').catch(() => null),
-    gltfLoader.loadAsync('./assets/models/fern_02/fern_02.gltf').catch(() => null),
-    loadPbrSet('pine_bark', 1.6, 3.2),
-    loadPbrSet('bark_platanus', 1.5, 2.8),
-    loadPbrSet('chinese_cedar_bark', 1.8, 3.6),
-    loadPbrSet('chinese_cedar_bark', 7.5, 16.0),
-    loadPbrSet('stone_rock', 1.8, 3.6),
-    loadPbrSet('iron_metal', 1.6, 3.2, true),
-    loadPbrSet('forest_leaves_02', 14, 14),
-    loadBoughSet('conifer_bough'),
-    loadBoughSet('oak_bough'),
-    loadBoughSet('birch_bough'),
-    loadBoughSet('maple_bough'),
+  // Start all PBR texture fetches immediately (non-rejecting, progressively streamable)
+  const pineBark = loadPbrSet('pine_bark', 1.6, 3.2);
+  const platanusBark = loadPbrSet('bark_platanus', 1.5, 2.8);
+  const cedarBark = loadPbrSet('chinese_cedar_bark', 1.8, 3.6);
+  const worldTreeBark = clonePbrSet(cedarBark, 7.5, 16.0);
+  const stoneRock = loadPbrSet('stone_rock', 1.8, 3.6);
+  const ironMetal = loadPbrSet('iron_metal', 1.6, 3.2, true);
+  const forestFloor = loadPbrSet('forest_leaves_02', 14, 14);
+  const coniferBough = loadBoughSet('conifer_bough');
+  const oakBough = loadBoughSet('oak_bough');
+  const birchBough = loadBoughSet('birch_bough');
+  const mapleBough = loadBoughSet('maple_bough');
+
+  // Stream the 1.7MB HDRI asynchronously in the background so it NEVER delays opening the game!
+  let hdri = null;
+  const hdriPromise = hdrLoader
+    .loadAsync('./assets/hdri/forest_clearing_1k.hdr')
+    .then((env) => {
+      if (!env) return null;
+      env.mapping = THREE.EquirectangularReflectionMapping;
+      hdri = env;
+      if (typeof onHdriReady === 'function') onHdriReady(env);
+      return env;
+    })
+    .catch(() => null);
+
+  // Wait for small GLTF models + textures with a hard 4s ceiling so slow/flaky networks NEVER freeze on loading!
+  const [axeGltf, fernGltf] = await Promise.all([
+    withTimeout(gltfLoader.loadAsync('./assets/models/wooden_axe_02/wooden_axe_02.gltf').catch(() => null), 4500),
+    withTimeout(gltfLoader.loadAsync('./assets/models/fern_02/fern_02.gltf').catch(() => null), 4000),
+    withTimeout(Promise.all(pendingPromises), 4000),
+    withTimeout(hdriPromise, 1200),
   ]);
-
-  if (hdri) {
-    hdri.mapping = THREE.EquirectangularReflectionMapping;
-  }
 
   // Extract individual fern clumps normalized to local origin
   const fernPrototypes = [];

@@ -1465,7 +1465,9 @@ function animate() {
 // Bootstrap & Asset Init
 // ==========================================
 async function init() {
-  assets = await loadGameAssets(renderer);
+  assets = await loadGameAssets(renderer, (env) => {
+    scene.environment = env;
+  });
   world = new ForestWorld(scene, assets, IS_MOBILE);
   vfx = new ImpactVfx(scene, assets, IS_MOBILE);
   axe = new FirstPersonAxe(camera, assets.axeScene, assets.barkMaterials.iron_steel);
@@ -1565,13 +1567,22 @@ async function init() {
   } else {
     renderer.setAnimationLoop(animate);
 
-    requestAnimationFrame(() => {
+    const dismissVeil = () => {
+      if (!loadingVeil || !loadingVeil.parentNode) return;
       loadingVeil.classList.add('done');
       setTimeout(() => loadingVeil.remove(), 650);
-    });
+    };
+    requestAnimationFrame(dismissVeil);
+    setTimeout(dismissVeil, 300);
   }
 }
 
 init().catch((err) => {
   console.error('Failed to initialize Chop the Tree:', err);
+  if (loadingVeil) {
+    loadingVeil.innerHTML =
+      '<div style="color:#f5ebd6;font-size:14px;text-align:center;padding:24px;">加载遇到波动，请点击刷新页面重试</div>';
+    loadingVeil.style.pointerEvents = 'auto';
+    loadingVeil.addEventListener('click', () => window.location.reload());
+  }
 });
