@@ -507,4 +507,77 @@ export class ChopAudioEngine {
     src.start(t);
     src.stop(t + 0.095);
   }
+
+  /**
+   * Crisp harmonic bell-crack chime layered on Sweet-Spot Critical Cleaves!
+   */
+  playCritChime() {
+    this.vibrate([22, 10, 48]);
+    if (!this._ensureRunning()) return;
+    const t = this.ctx.currentTime + 0.002;
+    const freqs = [659.25, 987.77, 1318.5]; // E5 - B5 - E6 sparkling triad
+    freqs.forEach((f, idx) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = idx === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(f, t + idx * 0.018);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, t + idx * 0.018);
+      g.gain.linearRampToValueAtTime(0.2 - idx * 0.04, t + idx * 0.018 + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.018 + 0.28);
+      osc.connect(g);
+      g.connect(this.master);
+      this._autoCleanup(osc, [osc, g]);
+      osc.start(t + idx * 0.018);
+      osc.stop(t + idx * 0.018 + 0.3);
+    });
+  }
+
+  /**
+   * Satisfying forged anvil ring + ascending chord when unlocking an axe or skill!
+   */
+  playForgeUnlock(isMajorAxe = false) {
+    this.vibrate(isMajorAxe ? [35, 18, 55] : [20]);
+    if (!this._ensureRunning()) return;
+    const t = this.ctx.currentTime + 0.003;
+    const notes = isMajorAxe ? [440, 554.37, 659.25, 880] : [523.25, 659.25];
+    notes.forEach((f, idx) => {
+      const st = t + idx * 0.055;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, st);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, st);
+      g.gain.linearRampToValueAtTime(0.24, st + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, st + (isMajorAxe ? 0.45 : 0.24));
+      osc.connect(g);
+      g.connect(this.master);
+      this._autoCleanup(osc, [osc, g]);
+      osc.start(st);
+      osc.stop(st + (isMajorAxe ? 0.48 : 0.27));
+    });
+  }
+
+  /**
+   * Warm sunlit woodland chord when felling a Titan Boss & entering a new Biome.
+   */
+  playBiomeFanfare() {
+    if (!this._ensureRunning()) return;
+    const t = this.ctx.currentTime + 0.05;
+    const notes = [293.66, 369.99, 440.0, 587.33];
+    notes.forEach((f, idx) => {
+      const st = t + idx * 0.09;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, st);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, st);
+      g.gain.linearRampToValueAtTime(0.18, st + 0.035);
+      g.gain.exponentialRampToValueAtTime(0.001, st + 0.85);
+      osc.connect(g);
+      g.connect(this.master);
+      this._autoCleanup(osc, [osc, g]);
+      osc.start(st);
+      osc.stop(st + 0.9);
+    });
+  }
 }

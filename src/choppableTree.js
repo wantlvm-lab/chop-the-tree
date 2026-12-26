@@ -14,6 +14,7 @@ export const TREE_SPECIES = [
     maxH: 7.4,
     minChops: 2,
     maxChops: 3,
+    woodBase: 2,
     barkKey: 'birch',
     woodKey: 'birch',
     canopyType: 'broadleaf',
@@ -33,6 +34,7 @@ export const TREE_SPECIES = [
     maxH: 8.8,
     minChops: 3,
     maxChops: 4,
+    woodBase: 3,
     barkKey: 'pine',
     woodKey: 'pine',
     canopyType: 'conifer',
@@ -52,6 +54,7 @@ export const TREE_SPECIES = [
     maxH: 11.8,
     minChops: 5,
     maxChops: 6,
+    woodBase: 5,
     barkKey: 'maple',
     woodKey: 'maple',
     canopyType: 'maple',
@@ -71,6 +74,7 @@ export const TREE_SPECIES = [
     maxH: 13.0,
     minChops: 6,
     maxChops: 7,
+    woodBase: 5,
     barkKey: 'oak',
     woodKey: 'oak',
     canopyType: 'broadleaf',
@@ -90,6 +94,7 @@ export const TREE_SPECIES = [
     maxH: 16.8,
     minChops: 9,
     maxChops: 11,
+    woodBase: 7,
     barkKey: 'cedar',
     woodKey: 'cedar',
     canopyType: 'conifer',
@@ -109,6 +114,7 @@ export const TREE_SPECIES = [
     maxH: 21.2,
     minChops: 12,
     maxChops: 15,
+    woodBase: 10,
     barkKey: 'redwood',
     woodKey: 'redwood',
     canopyType: 'conifer',
@@ -119,7 +125,54 @@ export const TREE_SPECIES = [
     whipAmp: 0.044,
     mass: 2.45,
   },
+  {
+    id: 'spirit_titan',
+    tier: 'mythic',
+    minR: 0.66,
+    maxR: 0.78,
+    minH: 18.5,
+    maxH: 22.0,
+    minChops: 16,
+    maxChops: 20,
+    woodBase: 16,
+    barkKey: 'spirit',
+    woodKey: 'spirit',
+    canopyType: 'broadleaf',
+    leafColors: [0x4be3c4, 0x7ef7dc, 0xbefcf0],
+    chipColor: 0x9ef7e4,
+    barkChipColor: 0x34464f,
+    whipFreq: 2.05,
+    whipAmp: 0.04,
+    mass: 2.65,
+  },
 ];
+
+/**
+ * Picks next species weighted by current biome, or spawns the Biome's Monumental Boss Titan every 5th tree!
+ */
+export function pickSpeciesForBiome(treeNumber, biome, prevId, isBoss = false) {
+  if (isBoss && biome && biome.bossSpecies) {
+    return TREE_SPECIES.find((s) => s.id === biome.bossSpecies) || TREE_SPECIES[5];
+  }
+  if (treeNumber === 0) return TREE_SPECIES[1]; // friendly young pine first
+  if (treeNumber === 1) return TREE_SPECIES[0]; // quick crisp birch second
+  if (treeNumber === 2) return TREE_SPECIES[3]; // solid woodland oak third
+
+  const weights = biome?.speciesWeights || [0.2, 0.2, 0.18, 0.18, 0.14, 0.1];
+  for (let tries = 0; tries < 6; tries++) {
+    let r = Math.random();
+    let pick = TREE_SPECIES[0];
+    for (let i = 0; i < weights.length; i++) {
+      r -= weights[i];
+      if (r <= 0) {
+        pick = TREE_SPECIES[i];
+        break;
+      }
+    }
+    if (pick.id !== prevId) return pick;
+  }
+  return TREE_SPECIES[(treeNumber * 5) % 6];
+}
 
 /**
  * Smart natural sequence picker:
@@ -158,15 +211,25 @@ export function pickNextSpecies(index, prevId) {
  * - Pre-fall tension lean, jagged fracture splinters, and realistic inverted-pendulum topple + ground bounce
  */
 export class ChoppableTree {
-  constructor(species, position, assets) {
+  constructor(species, position, assets, options = {}) {
     this.species = species;
     this.assets = assets;
     this.seed = Math.random() * 1000;
+    this.isBoss = Boolean(options.isBoss);
+    this.bossName = options.bossName || null;
+    this.toughness = Math.max(1.0, Number(options.toughness) || 1.0);
 
-    this.radius = THREE.MathUtils.lerp(species.minR, species.maxR, Math.random());
-    this.height = THREE.MathUtils.lerp(species.minH, species.maxH, Math.random());
-    this.totalChops = Math.round(
-      THREE.MathUtils.lerp(species.minChops, species.maxChops, Math.random())
+    const bossScale = this.isBoss ? 1.24 : 1.0;
+    this.radius = Math.min(0.84, THREE.MathUtils.lerp(species.minR, species.maxR, Math.random()) * bossScale);
+    this.height = THREE.MathUtils.lerp(species.minH, species.maxH, Math.random()) * (this.isBoss ? 1.15 : 1.0);
+
+    const baseChops = THREE.MathUtils.lerp(species.minChops, species.maxChops, Math.random());
+    // Effective resistance scales gently with biome depth & boss status (upgraded axes cut straight through!)
+    this.totalChops = Math.max(2, baseChops * this.toughness * (this.isBoss ? 1.45 : 1.0));
+    this.woodReward = Math.round(
+      (species.woodBase || Math.max(2, Math.round(species.minChops * 0.75))) *
+        (this.isBoss ? 2.8 : 1.0) *
+        (1 + (this.toughness - 1) * 0.45)
     );
     this.cutY = 1.04;
 
@@ -252,6 +315,14 @@ export class ChoppableTree {
 
     // Build initial unbroken continuous trunk geometry
     this._rebuildTrunkGeometries();
+
+    // Diegetic glowing weak-spot knot/sweet-spot arc on the trunk (rewards skillful height+side aiming!)
+    this.weakSpot = {
+      active: !options.disableWeakSpot,
+      side: Math.random() > 0.5 ? 'left' : 'right',
+      y: THREE.MathUtils.lerp(0.76, 1.48, Math.random()),
+    };
+    this._buildWeakSpotRing();
 
     // 2-stage damped spring physics for impact whip & vibration
     this.bendZ = 0;
@@ -356,11 +427,85 @@ export class ChoppableTree {
   }
 
   /**
-   * Apply a horizontal axe chop at ANY vertical height `hitY` from 'left' (L->R) or 'right' (R->L).
-   * Nearby hits deepen the same V-notch; hits higher/lower carve independent new notches!
-   * Whichever cut band cuts through first becomes the exact height where the tree snaps!
+   * Builds a subtle, diegetic glowing golden/emerald timber-knot arc hugging the target side
+   * of the standing trunk. Hitting it triggers a crunchy Sweet-Spot Critical Cleave!
    */
-  applyChop(side, hitY = 1.04, onCrash = null) {
+  _buildWeakSpotRing() {
+    this.weakSpotGroup = new THREE.Group();
+    const isSpirit = this.species.id === 'spirit_titan';
+    const glowHex = isSpirit ? 0x6ef7dc : this.isBoss ? 0xffae38 : 0xffd97a;
+
+    // Half-arc band hugging the target side (-X for left, +X for right) facing the player (+Z)
+    const arcGeo = new THREE.TorusGeometry(this.radius + 0.018, 0.014, 8, 20, Math.PI * 0.85);
+    this.weakSpotMat = new THREE.MeshBasicMaterial({
+      color: glowHex,
+      transparent: true,
+      opacity: 0.82,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.weakArc = new THREE.Mesh(arcGeo, this.weakSpotMat);
+    this.weakArc.rotation.x = Math.PI * 0.5;
+    this.weakSpotGroup.add(this.weakArc);
+
+    // Bright sap-knot core jewel facing the player on the target flank
+    const knotGeo = new THREE.OctahedronGeometry(0.042 + this.radius * 0.04, 1);
+    knotGeo.scale(0.65, 1.1, 0.65);
+    this.weakKnotMat = new THREE.MeshBasicMaterial({
+      color: 0xfff6d8,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.weakKnot = new THREE.Mesh(knotGeo, this.weakKnotMat);
+    this.weakSpotGroup.add(this.weakKnot);
+
+    this.weakSpotGroup.visible = this.weakSpot.active;
+    this.standingFlexGroup.add(this.weakSpotGroup);
+    this._syncWeakSpotTransform();
+  }
+
+  _syncWeakSpotTransform() {
+    if (!this.weakSpotGroup) return;
+    if (!this.weakSpot.active || this.severed) {
+      this.weakSpotGroup.visible = false;
+      return;
+    }
+    const y = this.weakSpot.y;
+    const { cx, cz } = this._trunkCenterOffset(y);
+    const rNow = this._trunkRadiusAt(y, 0);
+    const scaleR = (rNow + 0.016) / (this.radius + 0.018);
+
+    this.weakSpotGroup.visible = true;
+    this.weakSpotGroup.position.set(cx, y, cz);
+    this.weakArc.scale.set(scaleR, scaleR, 1);
+
+    // Orient arc cleanly around the left (-X, front-left) or right (+X, front-right) flank
+    if (this.weakSpot.side === 'left') {
+      // Torus lies in XY before Rx(pi/2) -> after Rx(pi/2) angle 0 is +X, pi/2 is +Z, pi is -X
+      this.weakArc.rotation.z = Math.PI * 0.58;
+      this.weakKnot.position.set(-(rNow + 0.02), 0, rNow * 0.42);
+    } else {
+      this.weakArc.rotation.z = -Math.PI * 0.42;
+      this.weakKnot.position.set(rNow + 0.02, 0, rNow * 0.42);
+    }
+  }
+
+  _relocateWeakSpot(prevSide, prevY) {
+    // Alternate sides & vary height pleasantly so player dances across high/mid/low cuts!
+    this.weakSpot.side = prevSide === 'left' ? 'right' : 'left';
+    const candidates = [0.68, 1.04, 1.48].filter((y) => Math.abs(y - prevY) > 0.25);
+    const pick = candidates[Math.floor(Math.random() * candidates.length)] || 1.04;
+    this.weakSpot.y = THREE.MathUtils.clamp(pick + (Math.random() - 0.5) * 0.14, 0.54, 1.68);
+    this._syncWeakSpotTransform();
+  }
+
+  /**
+   * Apply a horizontal axe chop at ANY vertical height `hitY` from 'left' (L->R) or 'right' (R->L).
+   * Scales bite by `power` and awards Sweet-Spot Critical Cleaves when hitting the glowing timber knot!
+   */
+  applyChop(side, hitY = 1.04, onCrash = null, chopOpts = {}) {
     if (this.severed) return null;
 
     this.lastSide = side;
@@ -370,8 +515,19 @@ export class ChoppableTree {
     const maxCutY = Math.min(this.height * 0.44, 2.08);
     const targetY = THREE.MathUtils.clamp(Number.isFinite(hitY) ? hitY : 1.04, minCutY, maxCutY);
 
+    // Check Sweet-Spot Weak-Point Critical Hit!
+    let isCrit = false;
+    const critTol = 0.3 + this.radius * 0.32;
+    if (
+      this.weakSpot.active &&
+      side === this.weakSpot.side &&
+      Math.abs(targetY - this.weakSpot.y) <= critTol
+    ) {
+      isCrit = true;
+    }
+
     // Find an existing cut band close to targetY, or create a brand-new cut band right where player chopped!
-    const mergeDist = Math.max(0.19, this.radius * 0.62);
+    const mergeDist = Math.max(0.2, this.radius * 0.65);
     let cut = null;
     let bestDist = Infinity;
     for (const c of this.cuts) {
@@ -388,19 +544,21 @@ export class ChoppableTree {
       this.cuts.push(cut);
       this.cuts.sort((a, b) => a.y - b.y);
     } else if (cut.chops === 1) {
-      // Gently bias shallow single-hit notch slightly toward follow-up aim
       cut.y = THREE.MathUtils.clamp(THREE.MathUtils.lerp(cut.y, targetY, 0.2), minCutY, maxCutY);
       cut.rAtCut = this._trunkRadiusAt(cut.y, 0);
     }
 
     cut.chops += 1;
 
-    // Slight scale adjustment if chopping thick flared base vs slimmer upper trunk
+    const power = Math.max(0.5, Number(chopOpts.power) || 1.0);
+    const critMult = isCrit ? Math.max(1.8, Number(chopOpts.critMultiplier) || 2.1) : 1.0;
+
+    // Bite depth scales directly with Axe Tier + Sharpness + Sweet-Spot Crit!
     const rBand = cut.rAtCut;
     const maxTotalCut = rBand * 1.9;
-    const localTotalChops = Math.max(2, Math.round(this.totalChops * (rBand / this.radius)));
-    const avgBite = maxTotalCut / localTotalChops;
-    const bite = avgBite * (0.94 + Math.random() * 0.14);
+    const localResistance = Math.max(1.8, this.totalChops * (rBand / this.radius));
+    const avgBite = (maxTotalCut / localResistance) * power * critMult;
+    const bite = avgBite * (0.94 + Math.random() * 0.12);
 
     if (side === 'left') {
       cut.dL += bite;
@@ -408,24 +566,19 @@ export class ChoppableTree {
       cut.dR += bite;
     }
 
-    // Check if THIS cut band has cut through the trunk!
     const sum = cut.dL + cut.dR;
-    const willSever = cut.chops >= localTotalChops || sum >= maxTotalCut * 0.94;
+    const willSever = sum >= maxTotalCut * 0.93;
     if (sum > maxTotalCut) {
       const overshoot = sum - maxTotalCut;
       if (side === 'left') cut.dL = Math.max(0, cut.dL - overshoot);
       else cut.dR = Math.max(0, cut.dR - overshoot);
     }
 
-    // Track deepest cut's stats on convenience properties
     const xMin = -rBand + cut.dL;
     const xMax = rBand - cut.dR;
     const cutHingeX = THREE.MathUtils.clamp((xMin + xMax) * 0.5, -rBand * 0.82, rBand * 0.82);
-
-    // Direction of blow: left->right pushes +X (+1), right->left pushes -X (-1)
     const blowDir = side === 'left' ? 1 : -1;
 
-    // World-space impact point RIGHT at the height & side the player chopped!
     const { cx, cz } = this._trunkCenterOffset(cut.y);
     const cutX = side === 'left' ? -rBand + cut.dL : rBand - cut.dR;
     const impactLocal = new THREE.Vector3(
@@ -435,16 +588,15 @@ export class ChoppableTree {
     );
     const impactWorld = impactLocal.clone().applyMatrix4(this.group.matrixWorld);
 
-    // Inject juicy trunk whip + high-frequency shudder!
     const bandRem = THREE.MathUtils.clamp(1 - (cut.dL + cut.dR) / maxTotalCut, 0, 1);
-    const weaknessBoost = 1 + (1 - bandRem) * 0.55;
+    const weaknessBoost = (1 + (1 - bandRem) * 0.55) * (isCrit ? 1.38 : 1.0);
     this.bendVelZ += -blowDir * this.species.whipAmp * 10.5 * weaknessBoost;
     this.bendVelX += -0.22 * this.species.whipAmp * 5.5;
-    this.shudderTimer = 0.22;
-    this.shudderAmp = (0.016 + (1 - bandRem) * 0.012) * (1 / Math.pow(rBand / 0.28, 0.35));
+    this.shudderTimer = isCrit ? 0.28 : 0.22;
+    this.shudderAmp =
+      (0.016 + (1 - bandRem) * 0.012) * (isCrit ? 1.35 : 1.0) * (1 / Math.pow(rBand / 0.28, 0.35));
     this.shudderDir = blowDir;
 
-    // Subtle whole-tree pre-fall lean when deepest cut core gets thin (zero crack!)
     if (!willSever && bandRem < 0.38) {
       const leanSide = cut.dL >= cut.dR ? -1 : 1;
       this.preLeanDir = leanSide;
@@ -458,7 +610,6 @@ export class ChoppableTree {
     this.hingeX = cutHingeX;
 
     if (willSever) {
-      // Transition cleanly from unbroken standing trunk into split stump + falling upper trunk at EXACT cut.y!
       const curRotX = this.standingFlexGroup.rotation.x;
       const curRotZ = this.standingFlexGroup.rotation.z;
 
@@ -466,6 +617,7 @@ export class ChoppableTree {
       this.severCut = cut;
       this.state = 'falling';
       this.crashCallback = onCrash || null;
+      if (this.weakSpotGroup) this.weakSpotGroup.visible = false;
 
       this.standingFlexGroup.visible = false;
       this.lowerGroup.visible = true;
@@ -473,15 +625,16 @@ export class ChoppableTree {
       this.upperPivot.position.set(this.hingeX, cut.y, 0);
       this.upperFlexGroup.rotation.set(curRotX, 0, curRotZ);
 
-      // Reparent canopy seamlessly into upperFlexGroup (exact world match at ANY cut height!)
       this.upperFlexGroup.add(this.canopySpringGroup);
       this.canopySpringGroup.position.set(-this.hingeX, -cut.y, 0);
 
       this._buildFractureSplinters(cut);
       this._initTopplePhysics(blowDir, cut);
+    } else if (isCrit) {
+      // Shift glowing timber knot to a fresh height & opposite flank after landing a Critical Cleave!
+      this._relocateWeakSpot(side, this.weakSpot.y);
     }
 
-    // Rebuild unbroken standing mesh (while standing) or split stump + upper trunk (when severed)
     this._rebuildTrunkGeometries();
 
     return {
@@ -489,11 +642,14 @@ export class ChoppableTree {
       hitY: cut.y,
       blowDir,
       side,
+      isCrit,
       severed: willSever,
+      isBoss: this.isBoss,
+      woodReward: this.woodReward,
       remainingRatio: bandRem,
       creaking: !willSever && bandRem < 0.36,
       radius: rBand,
-      mass: this.species.mass,
+      mass: this.species.mass * (this.isBoss ? 1.25 : 1.0),
       height: this.height,
     };
   }
@@ -1297,6 +1453,16 @@ export class ChoppableTree {
       // Lagging canopy rustle/whip
       this.canopySpringGroup.rotation.z = (this.canopyLagZ - this.bendZ) * 0.58 + breezeZ * 1.1;
       this.canopySpringGroup.rotation.x = (this.canopyLagX - this.bendX) * 0.58 + breezeX * 1.1;
+
+      // Gentle breathing shimmer on the glowing weak-spot knot!
+      if (this.weakSpotGroup && this.weakSpotGroup.visible) {
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * 4.4 + this.seed);
+        this.weakSpotMat.opacity = 0.5 + pulse * 0.42;
+        this.weakKnotMat.opacity = 0.72 + pulse * 0.28;
+        const ks = 0.9 + pulse * 0.28;
+        this.weakKnot.scale.set(ks, ks * 1.1, ks);
+        this.weakKnot.rotation.y = elapsed * 2.1;
+      }
       return;
     }
 

@@ -111,6 +111,7 @@ export async function loadGameAssets(renderer) {
     maple: makeBarkMat(platanusBark, 0xb8ad9e, 1.0, 0.9),
     cedar: makeBarkMat(cedarBark, 0xd4a486, 1.4, 0.92),
     redwood: makeBarkMat(cedarBark, 0xb97c5b, 1.55, 0.93),
+    spirit: makeBarkMat(cedarBark, 0x4b5c66, 1.65, 0.88),
   };
 
   // Shared uniform driving gentle GPU wind flutter across ALL leaves in the forest
@@ -159,6 +160,7 @@ export async function loadGameAssets(renderer) {
     oak: makeFoliageMat(oakBough, 0xe8f0da, 0x2b4a1c, 0.7),
     birch: makeFoliageMat(birchBough, 0xf2f7e2, 0x3f6422, 0.66),
     maple: makeFoliageMat(mapleBough, 0xffeede, 0x6b2c10, 0.68),
+    spirit: makeFoliageMat(birchBough, 0x9ef7e6, 0x249e8a, 0.62),
   };
 
   // Reusable 3D arched crossed-frond botanical cluster geometries (zero flat squares, zero green balls!)
@@ -210,6 +212,15 @@ export async function loadGameAssets(renderer) {
       ringDark: '#6e2716',
       cambium: '#421e14',
       aniso: maxAniso,
+    }),
+    spirit: createHeartwoodMaterial({
+      sapwood: '#a8f7e4',
+      heartwood: '#ffd98a',
+      ringDark: '#238a7c',
+      cambium: '#1f323b',
+      aniso: maxAniso,
+      emissiveHex: 0x1f6b5e,
+      emissiveIntensity: 0.42,
     }),
   };
 
@@ -317,7 +328,15 @@ function createCurvedBroadleafClusterGeo() {
  * Procedural 512x512 inner wood cross-section & cut-plane PBR material:
  * realistic annual growth rings, subtle radial cracks/rays, fibrous texture, and cambium edge.
  */
-function createHeartwoodMaterial({ sapwood, heartwood, ringDark, cambium, aniso }) {
+function createHeartwoodMaterial({
+  sapwood,
+  heartwood,
+  ringDark,
+  cambium,
+  aniso,
+  emissiveHex = 0x000000,
+  emissiveIntensity = 0,
+}) {
   const size = 512;
   const colCanvas = document.createElement('canvas');
   colCanvas.width = colCanvas.height = size;
@@ -404,6 +423,8 @@ function createHeartwoodMaterial({ sapwood, heartwood, ringDark, cambium, aniso 
     roughness: 0.78,
     metalness: 0.0,
     side: THREE.DoubleSide,
+    emissive: new THREE.Color(emissiveHex),
+    emissiveIntensity,
   });
 }
 

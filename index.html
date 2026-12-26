@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#1e2a1f" />
-  <title>砍树</title>
+  <title>砍树 · Chop the Tree</title>
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -14,25 +14,96 @@
   <!-- Subtle edge vignette that reacts purely to physical chop impacts -->
   <div id="impact-vignette" aria-hidden="true"></div>
 
-  <!-- Minimal top-right sound toggle only (no score, no HUD clutter) -->
-  <button id="sound-btn" type="button" aria-label="声音开关" title="声音开关">
-    <svg id="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-      <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-      <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-    </svg>
-    <svg id="icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none">
-      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-      <line x1="23" y1="9" x2="17" y2="15"></line>
-      <line x1="17" y1="9" x2="23" y2="15"></line>
-    </svg>
-  </button>
+  <!-- Ephemeral floating crit / timber popups -->
+  <div id="float-layer" aria-hidden="true"></div>
+
+  <!-- Minimal top-left progression pill: timber count + subtle 5-step biome/titan pips -->
+  <div id="hud-top">
+    <div class="hud-wood-row">
+      <svg class="wood-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <ellipse cx="7" cy="12" rx="3.5" ry="5.5"></ellipse>
+        <path d="M7 6.5h10c1.9 0 3.5 2.46 3.5 5.5s-1.6 5.5-3.5 5.5H7"></path>
+        <circle cx="7" cy="12" r="1.2" fill="currentColor" stroke="none"></circle>
+      </svg>
+      <span id="wood-count">0</span>
+    </div>
+    <div class="hud-biome-row">
+      <span id="biome-label">清晨松林</span>
+      <div id="titan-pips" class="titan-pips" aria-hidden="true">
+        <span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip boss"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal top-right action buttons: Forge + Sound -->
+  <div id="hud-actions">
+    <button id="forge-btn" type="button" aria-label="工坊">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M14 4l6 6-4 4-6-6 4-4z"></path>
+        <path d="M10 8L4 14l2 2 6-6"></path>
+        <path d="M3 21l5-5"></path>
+      </svg>
+      <span id="forge-btn-label">工坊</span>
+      <span id="forge-dot" class="forge-dot" hidden></span>
+    </button>
+
+    <button id="sound-btn" type="button" aria-label="声音开关" title="声音开关">
+      <svg id="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+      </svg>
+      <svg id="icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <line x1="23" y1="9" x2="17" y2="15"></line>
+        <line x1="17" y1="9" x2="23" y2="15"></line>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Brief milestone / biome / Titan tree banner (auto-fades cleanly) -->
+  <div id="milestone-banner" aria-hidden="true">
+    <div id="milestone-kicker" class="ms-kicker"></div>
+    <div id="milestone-title" class="ms-title"></div>
+  </div>
 
   <!-- First-time subtle gesture hint; disappears permanently after 2 swings -->
   <div id="swipe-hint" aria-hidden="true">
     <span class="hint-arrow left">‹‹</span>
-    <span class="hint-label">横滑 · 点按或长按任意位置砍树</span>
+    <span id="swipe-hint-label" class="hint-label">横滑 · 点按或长按任意位置砍树</span>
     <span class="hint-arrow right">››</span>
+  </div>
+
+  <!-- Sleek collapsible Woodcutter Forge drawer (closed by default so view stays pure) -->
+  <div id="forge-backdrop" hidden>
+    <div id="forge-drawer" role="dialog" aria-modal="true">
+      <div class="drawer-header">
+        <div>
+          <h2 id="drawer-title">伐木工坊</h2>
+          <div class="drawer-stats">
+            <span id="drawer-wood">0</span>
+            <span class="dot-sep">·</span>
+            <span id="drawer-felled">0</span>
+          </div>
+        </div>
+        <div class="drawer-header-right">
+          <button id="lang-btn" type="button" class="pill-mini">EN</button>
+          <button id="close-forge-btn" type="button" class="close-btn" aria-label="Close">×</button>
+        </div>
+      </div>
+
+      <div class="drawer-scroll">
+        <div id="axe-section-title" class="section-heading">斧头进化</div>
+        <div id="axe-list" class="card-list"></div>
+
+        <div id="skill-section-title" class="section-heading">手感强化</div>
+        <div id="skill-list" class="card-list"></div>
+
+        <div class="drawer-footer">
+          <button id="reset-btn" type="button" class="reset-btn">重置进度</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Clean loading veil -->

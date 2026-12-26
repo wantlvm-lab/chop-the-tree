@@ -126,6 +126,84 @@ export class ImpactVfx {
       });
     }
     this.puffCursor = 0;
+
+    // 4. Pooled glowing Crit / Sunforged / Celestial ember sparks (InstancedMesh, 80 max)
+    this.maxSparks = isMobile ? 48 : 84;
+    this.sparkCursor = 0;
+    this.sparkMesh = new THREE.InstancedMesh(
+      new THREE.OctahedronGeometry(0.022, 0),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+      this.maxSparks
+    );
+    this.sparkMesh.frustumCulled = false;
+    this.scene.add(this.sparkMesh);
+    this.sparks = Array.from({ length: this.maxSparks }, () => ({
+      active: false,
+      pos: new THREE.Vector3(),
+      vel: new THREE.Vector3(),
+      life: 0,
+      maxLife: 0.5,
+      scale: 1,
+    }));
+    for (let i = 0; i < this.maxSparks; i++) {
+      this._dummy.scale.set(0, 0, 0);
+      this._dummy.updateMatrix();
+      this.sparkMesh.setMatrixAt(i, this._dummy.matrix);
+      this.sparkMesh.setColorAt(i, this._color.setHex(0xffd27a));
+    }
+    this.sparkMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /**
+   * Radiant ember / spark burst on Sweet-Spot Critical Cleaves or forged elemental axes!
+   */
+  spawnCritBurst(impactWorld, blowDir, colorHex = 0xffd272, intense = true) {
+    const count = intense ? (this.isMobile ? 16 : 26) : (this.isMobile ? 7 : 11);
+    const outX = -blowDir;
+    for (let i = 0; i < count; i++) {
+      const idx = this.sparkCursor;
+      this.sparkCursor = (this.sparkCursor + 1) % this.maxSparks;
+      const s = this.sparks[idx];
+      s.active = true;
+      s.pos.set(
+        impactWorld.x + (Math.random() - 0.5) * 0.14,
+        impactWorld.y + (Math.random() - 0.5) * 0.14,
+        impactWorld.z + 0.05
+      );
+      const spd = (2.8 + Math.random() * 4.5) * (intense ? 1.2 : 0.85);
+      s.vel.set(
+        (outX * 0.7 + (Math.random() - 0.5) * 1.4) * spd,
+        1.2 + Math.random() * 3.4,
+        (0.5 + Math.random() * 1.2) * spd * 0.55
+      );
+      s.life = 0;
+      s.maxLife = 0.34 + Math.random() * 0.32;
+      s.scale = (intense ? 1.0 : 0.7) * (0.7 + Math.random() * 0.8);
+
+      this._color.setHex(colorHex);
+      this._color.offsetHSL((Math.random() - 0.5) * 0.04, 0, (Math.random() - 0.5) * 0.14);
+      this.sparkMesh.setColorAt(idx, this._color);
+    }
+    if (this.sparkMesh.instanceColor) this.sparkMesh.instanceColor.needsUpdate = true;
+
+    // Bright impact flash halo right at the weak spot
+    if (intense) {
+      this._spawnPuff({
+        pos: impactWorld.clone().add(new THREE.Vector3(0, 0, 0.12)),
+        vel: new THREE.Vector3(outX * 0.4, 0.4, 0.5),
+        startScale: 0.3,
+        endScale: 1.5,
+        maxOpacity: 0.78,
+        colorHex,
+        maxLife: 0.32,
+      });
+    }
   }
 
   _spawnChip({ pos, vel, scale, colorHex, maxLife = 3.2 }) {
@@ -478,5 +556,30 @@ export class ImpactVfx {
       p.sprite.scale.setScalar(s);
       p.sprite.material.opacity = p.maxOpacity * Math.pow(1 - t, 1.6);
     }
+
+    // Update glowing crit / ember sparks
+    let sparksDirty = false;
+    for (let i = 0; i < this.maxSparks; i++) {
+      const s = this.sparks[i];
+      if (!s.active) continue;
+      sparksDirty = true;
+      s.life += dt;
+      if (s.life >= s.maxLife) {
+        s.active = false;
+        this._dummy.scale.set(0, 0, 0);
+        this._dummy.updateMatrix();
+        this.sparkMesh.setMatrixAt(i, this._dummy.matrix);
+        continue;
+      }
+      s.vel.y -= 9.5 * dt;
+      s.pos.addScaledVector(s.vel, dt);
+      const fade = 1 - s.life / s.maxLife;
+      this._dummy.position.copy(s.pos);
+      this._dummy.rotation.set(s.life * 9, s.life * 7, 0);
+      this._dummy.scale.setScalar(s.scale * fade);
+      this._dummy.updateMatrix();
+      this.sparkMesh.setMatrixAt(i, this._dummy.matrix);
+    }
+    if (sparksDirty) this.sparkMesh.instanceMatrix.needsUpdate = true;
   }
 }

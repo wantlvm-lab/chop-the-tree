@@ -16,6 +16,10 @@ export class ForestWorld {
     this.swayTrees = [];
     this.motes = null;
     this.moteData = [];
+    this.targetBiome = null;
+    this._sunOffset = new THREE.Vector3(16, 26, -12);
+    this._tmpSunPos = new THREE.Vector3();
+    this._tmpColor = new THREE.Color();
 
     this._setupAtmosphere();
     this._setupLights();
@@ -96,8 +100,8 @@ export class ForestWorld {
     this.scene.add(this.sunLight.target);
 
     // Cool sky / warm mossy earth hemisphere bounce (prevents dark undersides!)
-    const hemi = new THREE.HemisphereLight(0xd2eeff, 0x6f7c4f, 1.08);
-    this.scene.add(hemi);
+    this.hemiLight = new THREE.HemisphereLight(0xd2eeff, 0x6f7c4f, 1.08);
+    this.scene.add(this.hemiLight);
 
     // Subtle warm woodland rim/fill light from front-left so the carved notch always reads sharply
     this.fillLight = new THREE.DirectionalLight(0xeef5ff, 0.72);
@@ -398,7 +402,7 @@ export class ForestWorld {
 
   _setupSunShaftsAndMotes() {
     // Soft diagonal morning light shafts filtering through canopy
-    const shaftMat = new THREE.MeshBasicMaterial({
+    this.shaftMat = new THREE.MeshBasicMaterial({
       color: 0xfff5d4,
       transparent: true,
       opacity: 0.042,
@@ -408,7 +412,7 @@ export class ForestWorld {
     });
     const shaftGeo = new THREE.PlaneGeometry(3.2, 24);
     for (let i = 0; i < 7; i++) {
-      const m = new THREE.Mesh(shaftGeo, shaftMat);
+      const m = new THREE.Mesh(shaftGeo, this.shaftMat);
       m.position.set(-4 + (i % 3) * 4.2, 9.5, -5 - i * 8);
       m.rotation.set(0.18, 0.35, -0.34);
       this.scene.add(m);
@@ -457,10 +461,64 @@ export class ForestWorld {
     );
   }
 
-  update(playerZ, elapsed) {
+  /**
+   * Smoothly transitions the entire sky, fog, sun angle, lighting, god rays, and firefly motes
+   * into the target biome as the player walks deeper into the wilderness!
+   */
+  setBiome(biome, immediate = false) {
+    this.targetBiome = biome;
+    if (immediate && biome) {
+      this._blendBiome(1.0);
+    }
+  }
+
+  _blendBiome(k) {
+    const b = this.targetBiome;
+    if (!b) return;
+    const u = this.skyDome.material.uniforms;
+    u.uTop.value.lerp(this._tmpColor.setHex(b.skyTop), k);
+    u.uMid.value.lerp(this._tmpColor.setHex(b.skyMid), k);
+    u.uHorizon.value.lerp(this._tmpColor.setHex(b.skyHorizon), k);
+
+    this.scene.background.lerp(this._tmpColor.setHex(b.fogColor), k);
+    this.scene.fog.color.lerp(this._tmpColor.setHex(b.fogColor), k);
+    this.scene.fog.density = THREE.MathUtils.lerp(this.scene.fog.density, b.fogDensity, k);
+
+    this.sunLight.color.lerp(this._tmpColor.setHex(b.sunColor), k);
+    this.sunLight.intensity = THREE.MathUtils.lerp(this.sunLight.intensity, b.sunIntensity, k);
+    this._tmpSunPos.set(b.sunPos[0], b.sunPos[1], b.sunPos[2]);
+    this._sunOffset.lerp(this._tmpSunPos, k);
+    u.uSunDir.value.copy(this._sunOffset).normalize();
+
+    this.hemiLight.color.lerp(this._tmpColor.setHex(b.hemiSky), k);
+    this.hemiLight.groundColor.lerp(this._tmpColor.setHex(b.hemiGround), k);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(this.hemiLight.intensity, b.hemiIntensity, k);
+
+    this.fillLight.color.lerp(this._tmpColor.setHex(b.fillColor), k);
+    this.fillLight.intensity = THREE.MathUtils.lerp(this.fillLight.intensity, b.fillIntensity, k);
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(
+      this.scene.environmentIntensity,
+      b.envIntensity,
+      k
+    );
+
+    if (this.shaftMat) {
+      this.shaftMat.color.lerp(this._tmpColor.setHex(b.shaftColor), k);
+      this.shaftMat.opacity = THREE.MathUtils.lerp(this.shaftMat.opacity, b.shaftOpacity, k);
+    }
+    if (this.motes) {
+      this.motes.material.color.lerp(this._tmpColor.setHex(b.moteColor), k);
+    }
+  }
+
+  update(playerZ, elapsed, dt = 0.016) {
+    if (this.targetBiome) {
+      this._blendBiome(1 - Math.exp(-1.15 * dt));
+    }
+
     // Keep sky dome & directional sun shadow frustum centered on player's active clearing
     this.skyDome.position.set(0, 0, playerZ);
-    this.sunLight.position.set(16, 26, playerZ - 12);
+    this.sunLight.position.set(this._sunOffset.x, this._sunOffset.y, playerZ + this._sunOffset.z);
     this.sunLight.target.position.set(0, 1.0, playerZ - 3.0);
     this.sunLight.target.updateMatrixWorld();
 
