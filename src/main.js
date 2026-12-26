@@ -74,8 +74,8 @@ const IS_MOBILE =
   !PROMO_MODE &&
   (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
     (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches));
-const MAX_DPR = IS_MOBILE ? 2.25 : 2;
-const MAX_QUEUED_TREES = IS_MOBILE ? 2 : 3;
+let currentMobileDprCap = 1.55;
+const MAX_QUEUED_TREES = IS_MOBILE ? 1 : 3;
 const MAX_FALLEN_TREES = IS_MOBILE ? 1 : 2;
 
 const renderer = new THREE.WebGLRenderer({
@@ -83,7 +83,7 @@ const renderer = new THREE.WebGLRenderer({
   antialias: true,
   powerPreference: 'high-performance',
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE ? currentMobileDprCap : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.04;
@@ -567,6 +567,11 @@ let chainsawBurstTimer = 0;
 let chainsawBurstSide = 'right';
 let chainsawBurstHitY = 1.04;
 let chainsawTriggerDown = false;
+let lastSawCritAudioAt = 0;
+let lastSawPopAt = 0;
+let pendingSawPopWood = 0;
+let lastSawVibeAt = 0;
+let lastSawHudAt = 0;
 
 function stopChainsawSawing(clearBurst = true) {
   if (clearBurst) {
@@ -576,6 +581,7 @@ function stopChainsawSawing(clearBurst = true) {
   if (isChainsawSawingNow) {
     isChainsawSawingNow = false;
     sawTickTimer = 0;
+    pendingSawPopWood = 0;
     if (axe) axe.setChainsawSawing(false);
     audio.stopChainsawLoop();
   }
@@ -657,7 +663,7 @@ function updateCameraProjection() {
   camera.fov = baseFov + camShake.fovPunch;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE ? currentMobileDprCap : 2));
 
   if (activeTree && gamePhase === 'chopping') {
     const dist = activeTree.getStandDistance(aspect);
@@ -697,6 +703,7 @@ function spawnNextTreeInQueue() {
     bossName: isBoss ? biome.bossName : null,
     toughness: PROMO_MODE ? 1.0 : prog.getToughnessMultiplier(globalTreeIdx),
     disableWeakSpot: PROMO_MODE,
+    isMobile: IS_MOBILE,
   });
 
   if (PROMO_MODE) {
@@ -856,6 +863,7 @@ function requestChop(side, hitY = 1.04) {
 function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = false) {
   if (!activeTree || activeTree.severed) return;
   const currentTier = prog.currentAxe;
+  const nowMs = performance.now();
 
   const info = activeTree.applyChop(
     impactSide,
@@ -871,20 +879,22 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
     {
       power: (PROMO_MODE ? 1.0 : prog.chopPower) * powerMult,
       critMultiplier: prog.critMultiplier,
+      isContinuousSaw,
     }
   );
 
   if (!info) return;
 
   if (isContinuousSaw) {
-    // High-frequency continuous sawing rumble & subtle haptic buzz
+    // High-frequency continuous sawing rumble & throttled haptic buzz (prevents mobile main-thread jank!)
     camShake.trauma = Math.min(0.62, Math.max(camShake.trauma, info.severed ? 0.62 : 0.3));
     camShake.traumaFreq = 58;
     camShake.velX += info.blowDir * 0.16;
     if (info.severed) {
       addChopCameraImpulse(info.blowDir, info.radius, true, info.isCrit);
       audio.playChopImpact(info);
-    } else {
+    } else if (nowMs - lastSawVibeAt >= 180) {
+      lastSawVibeAt = nowMs;
       audio.vibrate(14);
     }
   } else {
@@ -899,7 +909,7 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
     creaking: info.creaking,
     remainingRatio: info.remainingRatio,
   });
-  vfx.spawnChopBurst(activeTree, info);
+  vfx.spawnChopBurst(activeTree, info, isContinuousSaw);
 
   if (activeTree?.species.id === 'world_tree') {
     updateWorldTreeBar();
@@ -907,8 +917,11 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
 
   // Sweet-Spot Critical Cleave reward & fiery/celestial/chainsaw sparks!
   if (info.isCrit) {
-    audio.playCritChime();
-    vfx.spawnCritBurst(info.impactWorld, info.blowDir, currentTier.sparkColor, true);
+    if (!isContinuousSaw || nowMs - lastSawCritAudioAt >= 230) {
+      lastSawCritAudioAt = nowMs;
+      audio.playCritChime();
+    }
+    vfx.spawnCritBurst(info.impactWorld, info.blowDir, currentTier.sparkColor, !isContinuousSaw);
     if (!PROMO_MODE) {
       const bonus = prog.critWoodBonus;
       const { gained, justAffordedNextAxe, justAffordedSkill } = prog.addWood(bonus);
@@ -918,12 +931,26 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
           : info.materialType === 'stone'
             ? prog.t('stoneCritWord')
             : prog.t('critWord');
-      spawnFloatingPop(`${critLabel} +${gained}`, info.impactWorld, 'crit');
-      refreshHud();
+      if (!isContinuousSaw) {
+        spawnFloatingPop(`${critLabel} +${gained}`, info.impactWorld, 'crit');
+        refreshHud();
+      } else {
+        pendingSawPopWood += gained;
+        woodCountEl.textContent = String(prog.state.wood);
+        if (nowMs - lastSawPopAt >= 260) {
+          lastSawPopAt = nowMs;
+          spawnFloatingPop(`${critLabel} +${pendingSawPopWood}`, info.impactWorld, 'crit');
+          pendingSawPopWood = 0;
+        }
+        if (justAffordedNextAxe || justAffordedSkill || nowMs - lastSawHudAt >= 280) {
+          lastSawHudAt = nowMs;
+          refreshHud();
+        }
+      }
       if (justAffordedNextAxe) notifyNextAxeReady();
       else if (justAffordedSkill) notifySkillUpgradeReady();
     }
-  } else if (currentTier.embers && info.materialType === 'wood') {
+  } else if (currentTier.embers && info.materialType === 'wood' && (!isContinuousSaw || info.severed)) {
     vfx.spawnCritBurst(info.impactWorld, info.blowDir, currentTier.sparkColor, false);
   }
 
@@ -1454,10 +1481,30 @@ function stepFrame(rawDt, elapsed) {
   renderer.render(scene, camera);
 }
 
+// Automatic mobile thermal / FPS guard: smoothly trims pixel ratio if GPU ever gets hot!
+let perfWindowSec = 0;
+let perfFrames = 0;
+
 function animate() {
   timer.update();
   const dt = Math.min(timer.getDelta(), 0.05);
   const elapsed = timer.getElapsed();
+  if (IS_MOBILE && !drawerOpen && !victoryOpen) {
+    perfWindowSec += dt;
+    perfFrames += 1;
+    if (perfWindowSec >= 2.0) {
+      const avgFps = perfFrames / perfWindowSec;
+      if (avgFps < 38 && currentMobileDprCap > 1.15) {
+        currentMobileDprCap = Math.max(1.15, +(currentMobileDprCap - 0.15).toFixed(2));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentMobileDprCap));
+      } else if (avgFps > 55 && currentMobileDprCap < 1.55) {
+        currentMobileDprCap = Math.min(1.55, +(currentMobileDprCap + 0.1).toFixed(2));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentMobileDprCap));
+      }
+      perfWindowSec = 0;
+      perfFrames = 0;
+    }
+  }
   stepFrame(dt, elapsed);
 }
 

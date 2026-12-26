@@ -86,10 +86,11 @@ export class ForestWorld {
     this.sunLight = new THREE.DirectionalLight(0xfff1d2, 2.75);
     this.sunLight.position.set(16, 26, -12);
     this.sunLight.castShadow = true;
-    const shadowRes = 2048;
+    // Crisp 1024 shadow map on mobile (4x lower GPU heat over tight 14m hero frustum!) vs 2048 on desktop
+    const shadowRes = this.isMobile ? 1024 : 2048;
     this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     const sc = this.sunLight.shadow.camera;
-    const frust = this.isMobile ? 15 : 16;
+    const frust = this.isMobile ? 14 : 16;
     sc.left = -frust;
     sc.right = frust;
     sc.top = frust + 2;
@@ -114,7 +115,7 @@ export class ForestWorld {
 
   _setupGround() {
     const floorSize = 110;
-    const segs = 72;
+    const segs = this.isMobile ? 44 : 72;
     const geo = new THREE.PlaneGeometry(floorSize, floorSize, segs, segs);
     geo.rotateX(-Math.PI / 2);
 
@@ -336,8 +337,8 @@ export class ForestWorld {
     const spanZ = 95;
     this.forestSpanZ = spanZ;
 
-    // High-craft lush forest density & full dappled shadows on both mobile and desktop!
-    const bgTreeCount = this.isMobile ? 60 : 68;
+    // Dense woodland framing with zero wasteful alpha-tested background shadow passes on mobile!
+    const bgTreeCount = this.isMobile ? 42 : 68;
     for (let i = 0; i < bgTreeCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       const x = side * (4.4 + ((i * 23) % 24) * 1.05);
@@ -346,10 +347,10 @@ export class ForestWorld {
       const proto = bgProtos[i % bgProtos.length];
       const tree = new THREE.Group();
       const barkMesh = new THREE.Mesh(proto.barkGeo, proto.barkMat);
-      barkMesh.castShadow = true;
+      barkMesh.castShadow = !this.isMobile;
       barkMesh.receiveShadow = true;
       const folMesh = new THREE.Mesh(proto.folGeo, proto.folMat);
-      folMesh.castShadow = true;
+      folMesh.castShadow = !this.isMobile;
       folMesh.receiveShadow = true;
       tree.add(barkMesh, folMesh);
 
@@ -374,15 +375,20 @@ export class ForestWorld {
       this.swayTrees.push({ obj: tree, phase: i * 0.73, amp: 0.007 + (i % 4) * 0.0025 });
     }
 
-    // Lush CC0 Poly Haven fern clumps lining the clearing edges
+    // Lush CC0 Poly Haven fern clumps lining the clearing edges (receive shadows; skip alpha-tested castShadow on mobile)
     if (this.assets.fernPrototypes.length > 0) {
-      const fernCount = this.isMobile ? 34 : 40;
+      const fernCount = this.isMobile ? 22 : 40;
       for (let i = 0; i < fernCount; i++) {
         const side = i % 2 === 0 ? -1 : 1;
         const x = side * (2.2 + ((i * 19) % 11) * 0.65);
         const z = 10 - (i / fernCount) * spanZ;
         const proto = this.assets.fernPrototypes[i % this.assets.fernPrototypes.length];
         const fern = proto.clone(true);
+        if (this.isMobile) {
+          fern.traverse((o) => {
+            if (o.isMesh) o.castShadow = false;
+          });
+        }
         const s = 1.05 + ((i * 7) % 10) * 0.08;
         fern.scale.setScalar(s);
         fern.position.set(x, this._groundY(x, z) - 0.04, z);
@@ -394,10 +400,11 @@ export class ForestWorld {
 
     // Mossy woodland rocks & boulders
     const rockGeo = new THREE.DodecahedronGeometry(0.55, 1);
-    for (let i = 0; i < 18; i++) {
+    const rockCount = this.isMobile ? 12 : 18;
+    for (let i = 0; i < rockCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       const x = side * (2.7 + ((i * 13) % 10) * 0.85);
-      const z = 8 - (i / 18) * spanZ;
+      const z = 8 - (i / rockCount) * spanZ;
       const rock = new THREE.Mesh(rockGeo, rockMat);
       rock.scale.set(
         0.7 + (i % 4) * 0.45,
@@ -406,7 +413,7 @@ export class ForestWorld {
       );
       rock.position.set(x, this._groundY(x, z) + 0.04, z);
       rock.rotation.set(i * 0.4, i * 1.1, i * 0.3);
-      rock.castShadow = true;
+      rock.castShadow = !this.isMobile;
       rock.receiveShadow = true;
       this.scene.add(rock);
       this.decorItems.push({ obj: rock, x, baseZ: z });
@@ -433,7 +440,7 @@ export class ForestWorld {
     }
 
     // Floating sunlit pollen/dust motes
-    const count = 90;
+    const count = this.isMobile ? 55 : 90;
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       const mx = (Math.random() - 0.5) * 14;

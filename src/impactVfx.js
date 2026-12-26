@@ -16,9 +16,13 @@ export class ImpactVfx {
 
     this._dummy = new THREE.Object3D();
     this._color = new THREE.Color();
+    this._tmpPos = new THREE.Vector3();
+    this._tmpVel = new THREE.Vector3();
+    this._tmpScale = new THREE.Vector3();
+    this._tmpCanopy = new THREE.Vector3();
 
     // 1. Pooled 3D wood chips & splinters (InstancedMesh)
-    this.maxChips = isMobile ? 220 : 260;
+    this.maxChips = isMobile ? 140 : 260;
     this.chipCursor = 0;
     const chipGeo = new THREE.BoxGeometry(1, 1, 1);
     // Taper into an organic faceted wood chip wedge
@@ -41,7 +45,7 @@ export class ImpactVfx {
       }),
       this.maxChips
     );
-    this.chipMesh.castShadow = true;
+    this.chipMesh.castShadow = !isMobile;
     this.chipMesh.receiveShadow = true;
     this.chipMesh.frustumCulled = false;
     this.scene.add(this.chipMesh);
@@ -66,8 +70,8 @@ export class ImpactVfx {
     }
     this.chipMesh.instanceMatrix.needsUpdate = true;
 
-    // 2. Pooled fluttering falling canopy leaves / pine needles (InstancedMesh, 220 max)
-    this.maxLeaves = 220;
+    // 2. Pooled fluttering falling canopy leaves / pine needles (InstancedMesh)
+    this.maxLeaves = isMobile ? 120 : 220;
     this.leafCursor = 0;
     const leafGeo = new THREE.PlaneGeometry(0.16, 0.1);
     this.leafMesh = new THREE.InstancedMesh(
@@ -101,9 +105,10 @@ export class ImpactVfx {
     }
     this.leafMesh.instanceMatrix.needsUpdate = true;
 
-    // 3. Soft sawdust & ground-crash dust sprites (pool of 48 lightweight billboards)
+    // 3. Soft sawdust & ground-crash dust sprites (lightweight billboards)
     this.puffs = [];
-    for (let i = 0; i < 48; i++) {
+    const puffPool = isMobile ? 28 : 48;
+    for (let i = 0; i < puffPool; i++) {
       const mat = new THREE.SpriteMaterial({
         map: assets.dustTexture,
         color: 0xf4e4c4,
@@ -128,7 +133,7 @@ export class ImpactVfx {
     this.puffCursor = 0;
 
     // 4. Pooled glowing Crit / Sunforged / Celestial ember sparks (InstancedMesh)
-    this.maxSparks = isMobile ? 76 : 84;
+    this.maxSparks = isMobile ? 56 : 84;
     this.sparkCursor = 0;
     this.sparkMesh = new THREE.InstancedMesh(
       new THREE.OctahedronGeometry(0.022, 0),
@@ -194,9 +199,12 @@ export class ImpactVfx {
 
     // Bright impact flash halo right at the weak spot
     if (intense) {
+      this._tmpPos.copy(impactWorld);
+      this._tmpPos.z += 0.12;
+      this._tmpVel.set(outX * 0.4, 0.4, 0.5);
       this._spawnPuff({
-        pos: impactWorld.clone().add(new THREE.Vector3(0, 0, 0.12)),
-        vel: new THREE.Vector3(outX * 0.4, 0.4, 0.5),
+        pos: this._tmpPos,
+        vel: this._tmpVel,
         startScale: 0.3,
         endScale: 1.5,
         maxOpacity: 0.78,
@@ -270,7 +278,7 @@ export class ImpactVfx {
   /**
    * Directional burst of wood chips / rock shards / iron shavings + sparks + shaken foliage!
    */
-  spawnChopBurst(tree, chopInfo) {
+  spawnChopBurst(tree, chopInfo, isContinuousSaw = false) {
     const { impactWorld, blowDir, severed, radius, materialType = 'wood' } = chopInfo;
     const sp = tree.species;
     const sizeBoost = THREE.MathUtils.clamp(radius / 0.3, 0.65, 1.75);
@@ -282,14 +290,14 @@ export class ImpactVfx {
       this.spawnCritBurst(impactWorld, blowDir, 0xd4f4ff, severed);
     }
 
-    // Spray mostly outward from the chopped notch side (opposite blowDir / slightly forward-outward!)
-    // Plus some chips carried along the axe blade exit trajectory!
-    const chipCount = Math.round((severed ? 36 : 16) * sizeBoost);
+    // Continuous chainsaw runs at ~11-16 bites/s, so emit a tight lively stream per bite instead of flooding the pool!
+    const baseChips = severed ? 36 : isContinuousSaw ? (this.isMobile ? 4 : 6) : 16;
+    const chipCount = Math.round(baseChips * (isContinuousSaw ? Math.min(1.2, sizeBoost) : sizeBoost));
     const outX = -blowDir; // side of trunk that was cut open
 
-    const tmpPos = new THREE.Vector3();
-    const tmpVel = new THREE.Vector3();
-    const tmpScale = new THREE.Vector3();
+    const tmpPos = this._tmpPos;
+    const tmpVel = this._tmpVel;
+    const tmpScale = this._tmpScale;
 
     for (let i = 0; i < chipCount; i++) {
       const isBark = i < chipCount * 0.28;
@@ -340,7 +348,7 @@ export class ImpactVfx {
     }
 
     // Sawdust mist puffs erupting right from the bite
-    const puffCount = severed ? 7 : 3;
+    const puffCount = severed ? 7 : isContinuousSaw ? 1 : 3;
     for (let i = 0; i < puffCount; i++) {
       tmpPos.set(
         impactWorld.x + (Math.random() - 0.5) * 0.14,
@@ -364,8 +372,9 @@ export class ImpactVfx {
     }
 
     // Shake loose fluttering canopy leaves / pine needles from high overhead!
-    const leafCount = Math.round((severed ? 24 : 8) * Math.min(1.6, sizeBoost));
-    const canopyPt = new THREE.Vector3();
+    const baseLeaves = severed ? 24 : isContinuousSaw ? (this.isMobile ? 2 : 3) : 8;
+    const leafCount = Math.round(baseLeaves * Math.min(1.5, sizeBoost));
+    const canopyPt = this._tmpCanopy;
     for (let i = 0; i < leafCount; i++) {
       tree.getRandomCanopyWorldPoint(canopyPt);
       tmpVel.set(

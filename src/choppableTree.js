@@ -382,6 +382,8 @@ export class ChoppableTree {
     this.isBoss = Boolean(options.isBoss);
     this.bossName = options.bossName || null;
     this.toughness = Math.max(1.0, Number(options.toughness) || 1.0);
+    this.isMobile = Boolean(options.isMobile);
+    this._lastGeoRebuildAt = 0;
 
     const isWorldTree = species.id === 'world_tree';
     const bossScale = this.isBoss ? (isWorldTree ? 1.04 : 1.24) : 1.0;
@@ -480,7 +482,18 @@ export class ChoppableTree {
     this._buildCanopy();
 
     // Build initial unbroken continuous trunk geometry
-    this._rebuildTrunkGeometries();
+    // Throttle full trunk BufferGeometry rebuilds during high-speed continuous chainsaw sawing (~7Hz vs 16Hz)
+    // to prevent mobile WebGL VBO fragmentation & GC stutter while keeping visual notch growth silky-smooth!
+    const nowMs = performance.now();
+    const shouldRebuild =
+      willSever ||
+      !chopOpts.isContinuousSaw ||
+      cut.chops <= 1 ||
+      nowMs - this._lastGeoRebuildAt >= (this.isMobile ? 160 : 110);
+    if (shouldRebuild) {
+      this._lastGeoRebuildAt = nowMs;
+      this._rebuildTrunkGeometries();
+    }
 
     // Elden Ring Erdtree / Marvel Yggdrasil radiant golden aura, spiraling cosmic veins & golden light!
     if (isWorldTree) {
@@ -653,7 +666,7 @@ export class ChoppableTree {
     this.worldTreeAura.add(halo);
 
     // 2. Ascending golden Erdtree grace-sparks & Yggdrasil star-petals orbiting the colossal trunk!
-    const starCount = 110;
+    const starCount = this.isMobile ? 64 : 110;
     const starPos = new Float32Array(starCount * 3);
     for (let i = 0; i < starCount; i++) {
       const ang = Math.random() * Math.PI * 2;
@@ -676,11 +689,6 @@ export class ChoppableTree {
     });
     this.worldTreeStars = new THREE.Points(starGeo, starMat);
     this.worldTreeAura.add(this.worldTreeStars);
-
-    // 3. Sculpted side-front golden Erdtree light illuminating roots, floor & chainsaw in warm gold!
-    const erdtreeLight = new THREE.PointLight(0xffcb52, 10, 48, 1.35);
-    erdtreeLight.position.set(r * 2.1, 7.5, r + 4.8);
-    this.worldTreeAura.add(erdtreeLight);
 
     this.standingFlexGroup.add(this.worldTreeAura);
   }
@@ -929,7 +937,18 @@ export class ChoppableTree {
       this._relocateWeakSpot(side, this.weakSpot.y);
     }
 
-    this._rebuildTrunkGeometries();
+    // Throttle full trunk BufferGeometry rebuilds during high-speed continuous chainsaw sawing (~7Hz vs 16Hz)
+    // to prevent mobile WebGL VBO fragmentation & GC stutter while keeping visual notch growth silky-smooth!
+    const nowMs = performance.now();
+    const shouldRebuild =
+      willSever ||
+      !chopOpts.isContinuousSaw ||
+      cut.chops <= 1 ||
+      nowMs - this._lastGeoRebuildAt >= (this.isMobile ? 160 : 110);
+    if (shouldRebuild) {
+      this._lastGeoRebuildAt = nowMs;
+      this._rebuildTrunkGeometries();
+    }
 
     return {
       impactWorld,
@@ -1201,7 +1220,10 @@ export class ChoppableTree {
   }
 
   _buildSectionGeometry({ ys, isUpper, specs, offsetX, offsetY, addSeverCap }) {
-    const radialSegs = this.species.id === 'world_tree' ? 60 : 44;
+    const radialSegs =
+      this.species.id === 'world_tree'
+        ? (this.isMobile ? 44 : 60)
+        : (this.isMobile ? 32 : 44);
     const severY = this.severCut ? this.severCut.y : this.cutY;
     const rCap = this.severCut ? this.severCut.rAtCut : this.radius;
     const ringData = [];
@@ -1884,7 +1906,10 @@ export class ChoppableTree {
           }
         }
         if (typeof child.dispose === 'function') child.dispose();
+      } else if (child.isLight && typeof child.dispose === 'function') {
+        child.dispose();
       }
     });
+    this.group.clear();
   }
 }
