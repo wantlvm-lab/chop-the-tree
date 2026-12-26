@@ -398,8 +398,12 @@ let nextSpawnZ = -3.4;
 let slowMoTimer = 0;
 let isChainsawSawingNow = false;
 let sawTickTimer = 0;
+let chainsawBurstTimer = 0;
+let chainsawBurstSide = 'right';
+let chainsawBurstHitY = 1.04;
 
-function stopChainsawSawing() {
+function stopChainsawSawing(clearBurst = true) {
+  if (clearBurst) chainsawBurstTimer = 0;
   if (isChainsawSawingNow) {
     isChainsawSawingNow = false;
     sawTickTimer = 0;
@@ -769,10 +773,17 @@ function executeChop(side, hitY = 1.04) {
 
   const currentTier = prog.currentAxe;
   if (currentTier.isChainsaw) {
-    audio.playChainsawRev(side, activeTree.materialType);
-  } else {
-    audio.playWhoosh(side);
+    // True Chainsaw thrust-burst on tap/swipe: thrusts straight into the cut & rips 3 rapid bites (NO axe swing!)
+    chainsawBurstTimer = 0.28;
+    chainsawBurstSide = side;
+    chainsawBurstHitY = hitY;
+    if (!isChainsawSawingNow) {
+      sawTickTimer = 0.085;
+    }
+    return;
   }
+
+  audio.playWhoosh(side);
   recordPromoEvent('whoosh', { side });
 
   const biteDur = THREE.MathUtils.clamp(0.034 + activeTree.radius * 0.042, 0.036, 0.062);
@@ -780,7 +791,7 @@ function executeChop(side, hitY = 1.04) {
   const swingSpeed = PROMO_MODE ? 1.0 : prog.swingSpeed;
 
   axe.startSwing(side, biteDur, heightNorm, swingSpeed, (impactSide) => {
-    processImpact(impactSide, hitY, currentTier.isChainsaw ? 2.0 : 1.0, false);
+    processImpact(impactSide, hitY, 1.0, false);
   });
 }
 
@@ -833,7 +844,7 @@ canvas.addEventListener('pointermove', (e) => {
   const dx = e.clientX - startX;
   const dy = e.clientY - startY;
 
-  if (axe && !axe.isSwinging) {
+  if (axe && !axe.isSwinging && !prog.currentAxe.isChainsaw) {
     axe.setDragPreview(dx / 85);
   }
 
@@ -875,6 +886,7 @@ function handlePointerEnd(e) {
   const dx = e.clientX - startX;
   const dy = e.clientY - startY;
 
+  const wasLongPressing = isLongPressing;
   if (!drawerOpen && !hasSwiped && !isLongPressing && elapsedMs < 340 && Math.hypot(dx, dy) < SWIPE_THRESHOLD) {
     const side = e.clientX < window.innerWidth * 0.5 ? 'left' : 'right';
     const hitY = screenYToTrunkHitY(e.clientY);
@@ -884,7 +896,9 @@ function handlePointerEnd(e) {
   pointerActive = false;
   pointerId = null;
   isLongPressing = false;
-  stopChainsawSawing();
+  if (wasLongPressing) {
+    stopChainsawSawing(true);
+  }
   if (axe) axe.setDragPreview(0);
 }
 
@@ -921,7 +935,7 @@ window.addEventListener('keyup', (e) => {
     (e.code === 'Space' && heldKeySide === 'alt')
   ) {
     heldKeySide = null;
-    stopChainsawSawing();
+    if (chainsawBurstTimer <= 0) stopChainsawSawing(false);
   }
 });
 
@@ -1035,23 +1049,33 @@ function stepFrame(rawDt, elapsed) {
     }
   }
 
+  // Tick active Chainsaw tap/swipe thrust-burst timer
+  if (chainsawBurstTimer > 0) {
+    chainsawBurstTimer = Math.max(0, chainsawBurstTimer - rawDt);
+    if (!wantsContinuousSaw && chainsawEquipped && !drawerOpen && gamePhase === 'chopping' && activeTree && !activeTree.severed) {
+      wantsContinuousSaw = true;
+      sawSide = chainsawBurstSide;
+      sawHitY = chainsawBurstHitY;
+    }
+  }
+
   if (wantsContinuousSaw && activeTree && !activeTree.severed) {
     const heightNorm = THREE.MathUtils.clamp((sawHitY - 1.05) / 0.82, -1.0, 1.15);
     if (!isChainsawSawingNow) {
       isChainsawSawingNow = true;
-      sawTickTimer = 0.08; // immediate first bite!
+      sawTickTimer = 0.085; // immediate first bite!
       audio.startChainsawLoop(activeTree.materialType);
     }
     if (axe) axe.setChainsawSawing(true, sawSide, heightNorm);
     const tempoMult = 1 + prog.state.skills.tempo * 0.08;
-    const tickInterval = 0.115 / tempoMult;
+    const tickInterval = 0.095 / tempoMult;
     sawTickTimer += rawDt;
     if (sawTickTimer >= tickInterval) {
       sawTickTimer -= tickInterval;
       processImpact(sawSide, sawHitY, 1.0, true);
     }
   } else {
-    stopChainsawSawing();
+    stopChainsawSawing(false);
   }
 
   if (bufferedChop && gamePhase === 'chopping' && axe && !axe.isSwinging) {
