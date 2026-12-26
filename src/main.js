@@ -12,6 +12,11 @@ const urlParams = new URLSearchParams(window.location.search);
 const PROMO_MODE = urlParams.get('promo') === '1';
 const promoEvents = [];
 let promoElapsed = 0;
+let promoShowWorldBar = false;
+let promoShowPopups = false;
+let promoSawActive = false;
+let promoSawSide = 'right';
+let promoSawHitY = 1.04;
 
 function recordPromoEvent(type, payload = {}) {
   if (!PROMO_MODE) return;
@@ -134,7 +139,7 @@ function showMilestoneBanner(kicker, title, durationMs = 2400) {
 }
 
 function spawnFloatingPop(text, worldPos, kind = 'timber') {
-  if (PROMO_MODE || !floatLayer) return;
+  if ((PROMO_MODE && !promoShowPopups) || !floatLayer) return;
   const p = worldPos.clone().project(camera);
   const x = THREE.MathUtils.clamp(((p.x + 1) * 0.5) * window.innerWidth, 56, window.innerWidth - 56);
   const y = THREE.MathUtils.clamp(((-p.y + 1) * 0.5) * window.innerHeight, 90, window.innerHeight - 90);
@@ -206,10 +211,11 @@ function refreshHud() {
 function updateWorldTreeBar() {
   if (!worldTreeBar) return;
   const show =
-    !PROMO_MODE &&
+    (!PROMO_MODE || promoShowWorldBar) &&
     !victoryOpen &&
     Boolean(activeTree && activeTree.species.id === 'world_tree' && !activeTree.severed);
   worldTreeBar.hidden = !show;
+  worldTreeBar.style.display = show ? '' : 'none';
   if (!show) return;
   const pct = Math.max(1, Math.min(100, Math.ceil(activeTree.remainingRatio * 100)));
   worldTreeBarName.textContent = prog.lang === 'zh' ? '黄金世界之树' : 'The Golden World Tree';
@@ -873,7 +879,7 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
       fallWatchTimer = 0;
       addGroundCrashCameraImpulse(mass);
       audio.playGroundCrash(mass, materialType);
-      recordPromoEvent('crash', { mass });
+      recordPromoEvent('crash', { mass, materialType, isWorldTree: activeTree?.species.id === 'world_tree' });
       vfx.spawnGroundCrash(activeTree, crashPos, mass, fallDirXZ);
     },
     {
@@ -908,6 +914,10 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
     severed: info.severed,
     creaking: info.creaking,
     remainingRatio: info.remainingRatio,
+    materialType: info.materialType,
+    isCrit: info.isCrit,
+    isSaw: isContinuousSaw,
+    isWorldTree: activeTree?.species.id === 'world_tree',
   });
   vfx.spawnChopBurst(activeTree, info, isContinuousSaw);
 
@@ -922,7 +932,17 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
       audio.playCritChime();
     }
     vfx.spawnCritBurst(info.impactWorld, info.blowDir, currentTier.sparkColor, !isContinuousSaw);
-    if (!PROMO_MODE) {
+    if (PROMO_MODE && promoShowPopups) {
+      const critLabel =
+        info.materialType === 'iron'
+          ? prog.t('ironCritWord')
+          : info.materialType === 'stone'
+            ? prog.t('stoneCritWord')
+            : prog.t('critWord');
+      if (!isContinuousSaw || activeTree.chopsDone % 3 === 1) {
+        spawnFloatingPop(critLabel, info.impactWorld, 'crit');
+      }
+    } else if (!PROMO_MODE) {
       const bonus = prog.critWoodBonus;
       const { gained, justAffordedNextAxe, justAffordedSkill } = prog.addWood(bonus);
       const critLabel =
@@ -960,6 +980,13 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
     fallWatchTimer = 0;
     treeHasCrashed = false;
     bufferedChop = null;
+
+    if (PROMO_MODE && activeTree?.species.id === 'world_tree') {
+      slowMoTimer = 0.45;
+      vfx.spawnCritBurst(info.impactWorld, info.blowDir, 0xffd75e, true);
+      vfx.spawnCritBurst(info.impactWorld, -info.blowDir, 0xfff2a8, true);
+      updateWorldTreeBar();
+    }
 
     if (!PROMO_MODE) {
       const wasWorldTree = activeTree?.species.id === 'world_tree';
@@ -1299,7 +1326,11 @@ function stepFrame(rawDt, elapsed) {
   let sawHitY = 1.04;
 
   const modalOpen = drawerOpen || victoryOpen;
-  if (chainsawEquipped) {
+  if (PROMO_MODE && promoSawActive && chainsawEquipped && gamePhase === 'chopping' && activeTree && !activeTree.severed) {
+    wantsContinuousSaw = true;
+    sawSide = promoSawSide;
+    sawHitY = promoSawHitY;
+  } else if (chainsawEquipped) {
     if (!modalOpen && (chainsawTriggerDown || pointerActive) && gamePhase === 'chopping' && activeTree && !activeTree.severed) {
       wantsContinuousSaw = true;
       sawSide = currentX < window.innerWidth * 0.5 ? 'left' : 'right';
@@ -1608,6 +1639,124 @@ async function init() {
       },
       chop: (side, hitY) => requestChop(side, hitY),
       advance: () => advanceToNextTree(),
+      setSaw: (active, side = 'right', hitY = 1.04) => {
+        promoSawActive = Boolean(active);
+        promoSawSide = side;
+        promoSawHitY = hitY;
+        if (!active) stopChainsawSawing(true);
+      },
+      setStage: ({
+        biomeId = 'morning_pine',
+        axeId = 'iron',
+        speciesId = 'young_pine',
+        totalChops = null,
+        enableWeakSpot = true,
+        showWorldBar = false,
+        showPopups = true,
+      } = {}) => {
+        stopChainsawSawing(true);
+        promoSawActive = false;
+        promoShowWorldBar = Boolean(showWorldBar);
+        promoShowPopups = Boolean(showPopups);
+        victoryOpen = false;
+        if (victoryBackdrop) {
+          victoryBackdrop.hidden = true;
+          victoryBackdrop.style.display = 'none';
+        }
+
+        const bIdx = Math.max(0, BIOMES.findIndex((b) => b.id === biomeId));
+        const biome = BIOMES[bIdx];
+        prog.travelToBiome(bIdx, true);
+        world.setBiome(biome, true);
+
+        const aIdx = Math.max(0, AXE_TIERS.findIndex((t) => t.id === axeId));
+        prog.state.unlockedAxeTier = Math.max(prog.state.unlockedAxeTier, aIdx);
+        prog.state.equippedAxeTier = aIdx;
+        axe.applyTier(prog.currentAxe, false);
+
+        if (activeTree) {
+          scene.remove(activeTree.group);
+          activeTree.dispose();
+          activeTree = null;
+        }
+        while (treeQueue.length > 0) {
+          const old = treeQueue.shift();
+          scene.remove(old.group);
+          old.dispose();
+        }
+        while (fallenTrees.length > 0) {
+          const old = fallenTrees.shift();
+          scene.remove(old.group);
+          old.dispose();
+        }
+
+        const sp = TREE_SPECIES.find((s) => s.id === speciesId) || TREE_SPECIES[1];
+        const treePos = new THREE.Vector3(0, 0, -3.4);
+        activeTree = new ChoppableTree(sp, treePos, assets, {
+          isBoss: sp.id === 'world_tree' || sp.id === 'iron_titan' || sp.id === 'quartz_colossus',
+          bossName: biome.bossName,
+          toughness: 1.0,
+          disableWeakSpot: !enableWeakSpot,
+          isMobile: false,
+        });
+        if (totalChops !== null) activeTree.totalChops = totalChops;
+        scene.add(activeTree.group);
+        nextSpawnZ = -18;
+        gamePhase = 'chopping';
+        fallWatchTimer = 0;
+        treeHasCrashed = false;
+        bufferedChop = null;
+        slowMoTimer = 0;
+
+        const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+        const standDist = activeTree.getStandDistance(aspect);
+        playerPos.set(0, 1.56, treePos.z + standDist);
+        const aim = computeAimAngles(
+          playerPos,
+          0,
+          sp.id === 'world_tree'
+            ? (aspect < 0.92 ? 6.2 : 2.65)
+            : 1.28 + Math.min(0.62, activeTree.radius * 0.42),
+          treePos.z
+        );
+        currentYaw = targetYaw = aim.yaw;
+        currentPitch = targetPitch = aim.pitch;
+        updateCameraProjection();
+        updateWorldTreeBar();
+        stepFrame(1 / 60, promoElapsed);
+        return window.__CHOP_GAME__.getState();
+      },
+      showForgeDrawer: (show = true, wood = 650, unlockedTier = 4) => {
+        if (!forgeBackdrop) return;
+        if (show) {
+          prog.state.wood = wood;
+          prog.state.treesFelled = 18;
+          prog.state.unlockedAxeTier = unlockedTier;
+          prog.state.equippedAxeTier = unlockedTier;
+          renderForgeDrawer();
+          forgeBackdrop.hidden = false;
+          forgeBackdrop.style.display = 'flex';
+        } else {
+          forgeBackdrop.hidden = true;
+          forgeBackdrop.style.display = 'none';
+        }
+      },
+      showVictoryCard: (treesFelled = 24, wood = 960) => {
+        if (!victoryBackdrop) return;
+        victoryOpen = true;
+        victoryKickerEl.textContent = prog.t('worldTreeFallenKicker');
+        victoryTitleEl.textContent = prog.t('worldTreeFallenTitle');
+        victorySubEl.textContent = prog.t('victorySub');
+        victoryFelledValEl.textContent = String(treesFelled);
+        victoryFelledLblEl.textContent = prog.t('victoryFelledLbl');
+        victoryWoodValEl.textContent = String(wood);
+        victoryWoodLblEl.textContent = prog.t('victoryWoodLbl');
+        victoryContinueBtn.textContent = prog.t('victoryContinue');
+        victoryRestartBtn.textContent = prog.t('victoryRestart');
+        victoryBackdrop.hidden = false;
+        victoryBackdrop.style.display = 'flex';
+        updateWorldTreeBar();
+      },
       getState: () => window.__CHOP_GAME__.getState(),
       getEvents: () => promoEvents.slice(),
     };

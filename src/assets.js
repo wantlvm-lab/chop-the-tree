@@ -34,7 +34,10 @@ export async function loadGameAssets(renderer, onHdriReady = null) {
       url,
       () => {
         tex.needsUpdate = true;
-        for (const c of clones) c.needsUpdate = true;
+        for (const c of clones) {
+          c.source = tex.source;
+          c.needsUpdate = true;
+        }
         finish();
       },
       undefined,

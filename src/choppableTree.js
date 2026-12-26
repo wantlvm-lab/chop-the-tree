@@ -1043,22 +1043,25 @@ export class ChoppableTree {
    * Computes non-overlapping V-notch vertical spans for all active cut bands on the trunk.
    */
   _computeCutBandSpecs() {
+    const isWT = this.species.id === 'world_tree';
     const sorted = [...this.cuts].sort((a, b) => a.y - b.y);
     return sorted.map((c, idx) => {
       const rBand = c.rAtCut;
       const prevGap = idx > 0 ? c.y - sorted[idx - 1].y : Infinity;
       const nextGap = idx < sorted.length - 1 ? sorted[idx + 1].y - c.y : Infinity;
-      const maxDown = Math.min(rBand * 0.65, prevGap * 0.46, Math.max(0.08, c.y - 0.04));
-      const maxUp = Math.min(rBand * 1.32, nextGap * 0.46);
+      const maxDown = Math.min(isWT ? 0.85 : rBand * 0.65, prevGap * 0.46, Math.max(0.08, c.y - 0.04));
+      const maxUp = Math.min(isWT ? 1.65 : rBand * 1.32, nextGap * 0.46);
+      const upSlope = isWT ? 0.46 : 0.88;
+      const downSlope = isWT ? 0.24 : 0.42;
       return {
         y: c.y,
         dL: c.dL,
         dR: c.dR,
         rAtCut: rBand,
-        hUpL: Math.min(c.dL * 0.88, maxUp),
-        hDownL: Math.min(c.dL * 0.42, maxDown),
-        hUpR: Math.min(c.dR * 0.88, maxUp),
-        hDownR: Math.min(c.dR * 0.42, maxDown),
+        hUpL: Math.min(c.dL * upSlope, maxUp),
+        hDownL: Math.min(c.dL * downSlope, maxDown),
+        hUpR: Math.min(c.dR * upSlope, maxUp),
+        hDownR: Math.min(c.dR * downSlope, maxDown),
       };
     });
   }
