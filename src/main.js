@@ -157,8 +157,8 @@ function refreshHud() {
     ? `${prog.t('bossPrefix')} · ${activeTree.bossName ? activeTree.bossName[lang] : biome.bossName[lang]}`
     : biome.name[lang];
 
-  // Update 4-pip boss progress indicator
-  const mod = prog.state.treesFelled % TREES_PER_BIOME;
+  // Update 5-pip boss progress indicator (aligned to current biome stretch!)
+  const mod = prog.stretchProgress;
   const pips = titanPipsEl.children;
   for (let i = 0; i < pips.length; i++) {
     const pip = pips[i];
@@ -823,11 +823,26 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
       }
 
       const reward = info.woodReward;
-      const { justAffordedNextAxe } = prog.recordTreeFelled(reward);
+      const { justAffordedNextAxe, biomeChanged, newBiome, blockedByLockedAxe } = prog.recordTreeFelled(reward);
       spawnFloatingPop(`+${reward} ${prog.t('woodUnit')}`, info.impactWorld, 'timber');
       refreshHud();
-      if (justAffordedNextAxe) {
+      if (biomeChanged) {
+        // Automatically transition into the next unlocked biome stretch cleanly!
+        world.setBiome(newBiome, false);
+        audio.playBiomeFanfare();
+        showMilestoneBanner(prog.t('zoneUnlock'), newBiome.name[prog.lang], 3000);
+      } else if (justAffordedNextAxe) {
         notifyNextAxeReady();
+      } else if (blockedByLockedAxe) {
+        const nextAxe = prog.nextAxeToBuy;
+        const nextBiome = prog.nextLockedBiome;
+        if (nextAxe && nextBiome) {
+          showMilestoneBanner(
+            prog.t('bossNeedAxeKicker'),
+            prog.t('bossNeedAxeTitle')(nextAxe.name[prog.lang], nextBiome.name[prog.lang]),
+            3000
+          );
+        }
       }
     }
   }
