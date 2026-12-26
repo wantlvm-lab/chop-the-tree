@@ -112,7 +112,6 @@ let drawerOpen = false;
 let victoryOpen = false;
 let pendingVictoryModal = false;
 let bannerTimer = null;
-const dismissedArrowKeys = new Set();
 
 // Sound mute toggle
 soundBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -192,11 +191,10 @@ function refreshHud() {
   forgeBtn.classList.toggle('can-upgrade', canBuy);
   forgeDot.hidden = !canBuy;
 
-  // Show pointing arrow right under Forge whenever player has enough wood for a new axe/chainsaw OR skill upgrade!
-  // Dismisses cleanly once the player opens Forge to inspect it, until the next new upgrade milestone unlocks.
+  // Show pointing arrow right under Forge ONCE on first affordable upgrade; once dismissed it never nags again!
   if (firstAxeArrow) {
     const prompt = prog.getForgeArrowPrompt();
-    if (prompt && !drawerOpen && !victoryOpen && !dismissedArrowKeys.has(prompt.key)) {
+    if (prompt && !drawerOpen && !victoryOpen && !prog.state.upgradeArrowDismissed) {
       firstAxeArrowText.textContent = prompt.text;
       firstAxeArrow.hidden = false;
     } else {
@@ -224,10 +222,11 @@ function updateWorldTreeBar() {
 }
 
 function notifyNextAxeReady() {
-  if (PROMO_MODE) return;
+  if (PROMO_MODE || prog.state.upgradePromptShown) return;
   const nextAxe = prog.nextAxeToBuy;
   const nextBiome = prog.nextLockedBiome;
   if (!nextAxe) return;
+  prog.markUpgradePromptShown();
   audio.playForgeUnlock(false);
   const sub = nextBiome
     ? prog.t('readyForgeSub')(nextAxe.name[prog.lang], nextBiome.name[prog.lang])
@@ -236,9 +235,10 @@ function notifyNextAxeReady() {
 }
 
 function notifySkillUpgradeReady() {
-  if (PROMO_MODE || prog.canAffordNextAxe()) return;
+  if (PROMO_MODE || prog.state.upgradePromptShown || prog.canAffordNextAxe()) return;
   const sk = prog.cheapestAffordableSkill;
   if (!sk) return;
+  prog.markUpgradePromptShown();
   showMilestoneBanner(
     prog.t('readySkillKicker'),
     prog.t('readySkillSub')(sk.skill.name[prog.lang]),
@@ -358,9 +358,10 @@ function openForgeDrawer() {
   drawerOpen = true;
   pointerActive = false;
   isLongPressing = false;
-  // Opening Forge acknowledges the current upgrade nudge (so it won't nag repeatedly if saving up!)
-  const curPrompt = prog.getForgeArrowPrompt();
-  if (curPrompt) dismissedArrowKeys.add(curPrompt.key);
+  // Opening Forge permanently dismisses the one-time upgrade arrow prompt!
+  if (!prog.state.upgradeArrowDismissed && prog.canAffordAnything()) {
+    prog.dismissUpgradeArrow();
+  }
   if (firstAxeArrow) firstAxeArrow.hidden = true;
   renderForgeDrawer();
   forgeBackdrop.hidden = false;

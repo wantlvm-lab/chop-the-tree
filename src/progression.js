@@ -437,6 +437,8 @@ export class ProgressionManager {
         tempo: 0,
         sweetspot: 0,
       },
+      upgradePromptShown: false,
+      upgradeArrowDismissed: false,
     };
   }
 
@@ -459,6 +461,13 @@ export class ProgressionManager {
       const savedAnchorTree = Number.isFinite(Number(p.biomeAnchorTree))
         ? Math.min(treesFelled + 1, Math.max(0, Number(p.biomeAnchorTree)))
         : treesFelled - (treesFelled % TREES_PER_BIOME);
+      const skills = {
+        sharpness: Math.min(10, Math.max(0, Number(p.skills?.sharpness) || 0)),
+        tempo: Math.min(8, Math.max(0, Number(p.skills?.tempo) || 0)),
+        sweetspot: Math.min(8, Math.max(0, Number(p.skills?.sweetspot) || 0)),
+      };
+      const alreadyProgressed =
+        unlockedAxeTier > 0 || skills.sharpness > 0 || skills.tempo > 0 || skills.sweetspot > 0;
       return {
         wood: Math.max(0, Number(p.wood) || 0),
         treesFelled,
@@ -467,15 +476,26 @@ export class ProgressionManager {
         prevBiomeIdx: savedPrevIdx,
         unlockedAxeTier,
         equippedAxeTier: Math.min(unlockedAxeTier, Math.max(0, Number(p.equippedAxeTier) || 0)),
-        skills: {
-          sharpness: Math.min(10, Math.max(0, Number(p.skills?.sharpness) || 0)),
-          tempo: Math.min(8, Math.max(0, Number(p.skills?.tempo) || 0)),
-          sweetspot: Math.min(8, Math.max(0, Number(p.skills?.sweetspot) || 0)),
-        },
+        skills,
+        upgradePromptShown: Boolean(p.upgradePromptShown) || alreadyProgressed,
+        upgradeArrowDismissed: Boolean(p.upgradeArrowDismissed) || alreadyProgressed,
       };
     } catch {
       return this._defaultState();
     }
+  }
+
+  markUpgradePromptShown() {
+    if (this.state.upgradePromptShown) return;
+    this.state.upgradePromptShown = true;
+    this.save();
+  }
+
+  dismissUpgradeArrow() {
+    if (this.state.upgradeArrowDismissed && this.state.upgradePromptShown) return;
+    this.state.upgradeArrowDismissed = true;
+    this.state.upgradePromptShown = true;
+    this.save();
   }
 
   save() {
