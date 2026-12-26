@@ -737,8 +737,17 @@ export class ChoppableTree {
 
     const bandRem = THREE.MathUtils.clamp(1 - (cut.dL + cut.dR) / maxTotalCut, 0, 1);
     const weaknessBoost = (1 + (1 - bandRem) * 0.55) * (isCrit ? 1.38 : 1.0);
-    this.bendVelZ += -blowDir * this.species.whipAmp * 10.5 * weaknessBoost;
-    this.bendVelX += -0.22 * this.species.whipAmp * 5.5;
+    const maxBendVel = this.materialType === 'iron' ? 0.85 : this.materialType === 'stone' ? 1.15 : 3.6;
+    this.bendVelZ = THREE.MathUtils.clamp(
+      this.bendVelZ - blowDir * this.species.whipAmp * 10.5 * weaknessBoost,
+      -maxBendVel,
+      maxBendVel
+    );
+    this.bendVelX = THREE.MathUtils.clamp(
+      this.bendVelX - 0.22 * this.species.whipAmp * 5.5,
+      -maxBendVel * 0.5,
+      maxBendVel * 0.5
+    );
     this.shudderTimer = isCrit ? 0.28 : 0.22;
     this.shudderAmp =
       (0.016 + (1 - bandRem) * 0.012) * (isCrit ? 1.35 : 1.0) * (1 / Math.pow(rBand / 0.28, 0.35));
@@ -1549,45 +1558,62 @@ export class ChoppableTree {
    * and inverted-pendulum severing topple physics with ground bounce!
    */
   update(dt, elapsed) {
+    const safeDt = Math.min(dt, 0.05);
+
     if (this.state === 'standing') {
-      const omega = this.species.whipFreq * Math.PI * 2;
-      const zeta = 0.16; // lively woody snap resonance
-
-      // Primary trunk whip spring
-      const accZ = -omega * omega * this.bendZ - 2 * zeta * omega * this.bendVelZ;
-      this.bendVelZ += accZ * dt;
-      this.bendZ += this.bendVelZ * dt;
-
-      const accX = -omega * omega * this.bendX - 2 * zeta * omega * this.bendVelX;
-      this.bendVelX += accX * dt;
-      this.bendX += this.bendVelX * dt;
-
-      // Secondary lagging canopy spring (follows trunk motion with elastic lag!)
+      const omega = Math.min(34, this.species.whipFreq * Math.PI * 2);
+      const zeta = this.materialType === 'iron' ? 0.36 : this.materialType === 'stone' ? 0.28 : 0.17;
       const cOmega = omega * 0.72;
-      const cZeta = 0.22;
-      const cAccZ =
-        -cOmega * cOmega * (this.canopyLagZ - this.bendZ * 1.55) -
-        2 * cZeta * cOmega * this.canopyLagVelZ;
-      this.canopyLagVelZ += cAccZ * dt;
-      this.canopyLagZ += this.canopyLagVelZ * dt;
+      const cZeta = this.materialType === 'wood' ? 0.24 : 0.38;
+      const maxBend = this.materialType === 'iron' ? 0.055 : this.materialType === 'stone' ? 0.075 : 0.22;
 
-      const cAccX =
-        -cOmega * cOmega * (this.canopyLagX - this.bendX * 1.55) -
-        2 * cZeta * cOmega * this.canopyLagVelX;
-      this.canopyLagVelX += cAccX * dt;
-      this.canopyLagX += this.canopyLagVelX * dt;
+      // Sub-stepped damped spring integration (unconditionally stable at ANY mobile framerate!)
+      const subSteps = Math.max(1, Math.ceil(safeDt / (1 / 120)));
+      const h = safeDt / subSteps;
+      for (let s = 0; s < subSteps; s++) {
+        const accZ = -omega * omega * this.bendZ - 2 * zeta * omega * this.bendVelZ;
+        this.bendVelZ += accZ * h;
+        this.bendZ += this.bendVelZ * h;
+
+        const accX = -omega * omega * this.bendX - 2 * zeta * omega * this.bendVelX;
+        this.bendVelX += accX * h;
+        this.bendX += this.bendVelX * h;
+
+        const cAccZ =
+          -cOmega * cOmega * (this.canopyLagZ - this.bendZ * 1.45) -
+          2 * cZeta * cOmega * this.canopyLagVelZ;
+        this.canopyLagVelZ += cAccZ * h;
+        this.canopyLagZ += this.canopyLagVelZ * h;
+
+        const cAccX =
+          -cOmega * cOmega * (this.canopyLagX - this.bendX * 1.45) -
+          2 * cZeta * cOmega * this.canopyLagVelX;
+        this.canopyLagVelX += cAccX * h;
+        this.canopyLagX += this.canopyLagVelX * h;
+      }
+
+      // Hard physical angle & velocity clamps so no tree can ever spin out of control!
+      this.bendZ = THREE.MathUtils.clamp(this.bendZ, -maxBend, maxBend);
+      this.bendX = THREE.MathUtils.clamp(this.bendX, -maxBend * 0.7, maxBend * 0.7);
+      this.canopyLagZ = THREE.MathUtils.clamp(this.canopyLagZ, -maxBend * 1.6, maxBend * 1.6);
+      this.canopyLagX = THREE.MathUtils.clamp(this.canopyLagX, -maxBend * 1.2, maxBend * 1.2);
+      this.bendVelZ = THREE.MathUtils.clamp(this.bendVelZ, -5, 5);
+      this.bendVelX = THREE.MathUtils.clamp(this.bendVelX, -3, 3);
+      this.canopyLagVelZ = THREE.MathUtils.clamp(this.canopyLagVelZ, -6, 6);
+      this.canopyLagVelX = THREE.MathUtils.clamp(this.canopyLagVelX, -4, 4);
 
       // High-frequency impact shudder right after blade bite
       let shudderZ = 0;
       if (this.shudderTimer > 0) {
-        this.shudderTimer = Math.max(0, this.shudderTimer - dt);
+        this.shudderTimer = Math.max(0, this.shudderTimer - safeDt);
         const decay = this.shudderTimer / 0.22;
         shudderZ = Math.sin(elapsed * 95) * this.shudderAmp * decay * decay;
       }
 
-      // Gentle ambient woodland breeze
-      const breezeZ = Math.sin(elapsed * 1.15 + this.seed) * 0.008;
-      const breezeX = Math.cos(elapsed * 0.85 + this.seed) * 0.005;
+      // Gentle ambient woodland breeze (rigid stone & iron barely sway in the wind!)
+      const breezeMult = this.materialType === 'iron' ? 0.08 : this.materialType === 'stone' ? 0.14 : 1.0;
+      const breezeZ = Math.sin(elapsed * 1.15 + this.seed) * 0.008 * breezeMult;
+      const breezeX = Math.cos(elapsed * 0.85 + this.seed) * 0.005 * breezeMult;
 
       // Subtle tense pre-fall quiver when almost severed
       const tenseQuiver =
@@ -1678,11 +1704,16 @@ export class ChoppableTree {
       this.upperFlexGroup.rotation.z = THREE.MathUtils.damp(this.upperFlexGroup.rotation.z, 0, 10, dt);
       this.upperFlexGroup.rotation.y = this.rollAngle;
 
-      // Dampen canopy shudder after crash
+      // Dampen canopy shudder after crash (sub-stepped & clamped)
       const cOmega = 14;
-      const cAccZ = -cOmega * cOmega * this.canopyLagZ - 2 * 0.25 * cOmega * this.canopyLagVelZ;
-      this.canopyLagVelZ += cAccZ * dt;
-      this.canopyLagZ += this.canopyLagVelZ * dt;
+      const subSteps = Math.max(1, Math.ceil(safeDt / (1 / 120)));
+      const h = safeDt / subSteps;
+      for (let s = 0; s < subSteps; s++) {
+        const cAccZ = -cOmega * cOmega * this.canopyLagZ - 2 * 0.3 * cOmega * this.canopyLagVelZ;
+        this.canopyLagVelZ += cAccZ * h;
+        this.canopyLagZ += this.canopyLagVelZ * h;
+      }
+      this.canopyLagZ = THREE.MathUtils.clamp(this.canopyLagZ, -0.35, 0.35);
       this.canopySpringGroup.rotation.z = this.canopyLagZ * 0.25;
       return;
     }

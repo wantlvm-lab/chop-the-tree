@@ -932,24 +932,35 @@ const timer = new THREE.Timer();
 timer.connect(document);
 
 function updateCameraShake(dt, elapsed) {
+  const safeDt = Math.min(dt, 0.05);
+  const subSteps = Math.max(1, Math.ceil(safeDt / (1 / 120)));
+  const h = safeDt / subSteps;
   const kPos = 220;
   const dPos = 18;
-  camShake.velX += (-kPos * camShake.posX - dPos * camShake.velX) * dt;
-  camShake.posX += camShake.velX * dt;
+  for (let s = 0; s < subSteps; s++) {
+    camShake.velX += (-kPos * camShake.posX - dPos * camShake.velX) * h;
+    camShake.posX += camShake.velX * h;
 
-  camShake.velY += (-180 * camShake.posY - 15 * camShake.velY) * dt;
-  camShake.posY += camShake.velY * dt;
+    camShake.velY += (-180 * camShake.posY - 15 * camShake.velY) * h;
+    camShake.posY += camShake.velY * h;
 
-  camShake.velRollZ += (-210 * camShake.rollZ - 17 * camShake.velRollZ) * dt;
-  camShake.rollZ += camShake.velRollZ * dt;
+    camShake.velRollZ += (-210 * camShake.rollZ - 17 * camShake.velRollZ) * h;
+    camShake.rollZ += camShake.velRollZ * h;
 
-  camShake.velPitchX += (-195 * camShake.pitchX - 16 * camShake.velPitchX) * dt;
-  camShake.pitchX += camShake.velPitchX * dt;
+    camShake.velPitchX += (-195 * camShake.pitchX - 16 * camShake.velPitchX) * h;
+    camShake.pitchX += camShake.velPitchX * h;
 
-  camShake.fovVel += (-260 * camShake.fovPunch - 20 * camShake.fovVel) * dt;
-  camShake.fovPunch += camShake.fovVel * dt;
+    camShake.fovVel += (-260 * camShake.fovPunch - 20 * camShake.fovVel) * h;
+    camShake.fovPunch += camShake.fovVel * h;
+  }
 
-  camShake.trauma = Math.max(0, camShake.trauma - dt * 2.15);
+  camShake.posX = THREE.MathUtils.clamp(camShake.posX, -0.22, 0.22);
+  camShake.posY = THREE.MathUtils.clamp(camShake.posY, -0.22, 0.22);
+  camShake.rollZ = THREE.MathUtils.clamp(camShake.rollZ, -0.18, 0.18);
+  camShake.pitchX = THREE.MathUtils.clamp(camShake.pitchX, -0.16, 0.16);
+  camShake.fovPunch = THREE.MathUtils.clamp(camShake.fovPunch, -4, 6);
+
+  camShake.trauma = Math.max(0, camShake.trauma - safeDt * 2.15);
   const shakePow = camShake.trauma * camShake.trauma;
 
   const hfX = Math.sin(elapsed * camShake.traumaFreq * 1.13) * 0.042 * shakePow;
