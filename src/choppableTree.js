@@ -611,13 +611,19 @@ export class ChoppableTree {
   getStandDistance(aspect) {
     const portraitBoost = aspect < 0.8 ? THREE.MathUtils.lerp(1.45, 1.0, (aspect - 0.42) / 0.38) : 1.0;
     if (this.species.id === 'world_tree') {
-      // Close, immersive distance (~3.6m desktop / ~4.9m mobile portrait in front of bark face!)
+      // Desktop: keep approved close-up framing (~3.6m in front of bark face).
+      // Mobile portrait: compute exact horizontal frustum distance so the full ~7.7m trunk + both V-notches fit cleanly!
       const frontBarkZ = this.radius * 1.4;
-      const clearance =
-        aspect < 0.8
-          ? THREE.MathUtils.lerp(4.9, 3.6, THREE.MathUtils.clamp((aspect - 0.42) / 0.38, 0, 1))
-          : 3.6;
-      return frontBarkZ + clearance;
+      const desktopDist = frontBarkZ + 3.6;
+      if (aspect >= 0.92) return desktopDist;
+      const portraitFov = THREE.MathUtils.lerp(
+        68,
+        60,
+        THREE.MathUtils.clamp((aspect - 0.44) / 0.48, 0, 1)
+      );
+      const tanHalfH = Math.tan(THREE.MathUtils.degToRad(portraitFov * 0.5)) * Math.max(0.38, aspect);
+      const desiredHalfWidth = this.radius * 1.65;
+      return Math.max(desktopDist, desiredHalfWidth / tanHalfH);
     }
     const base = 1.95 + this.radius * 3.15;
     return base * THREE.MathUtils.clamp(portraitBoost, 1.0, 1.48);
