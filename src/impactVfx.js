@@ -18,7 +18,7 @@ export class ImpactVfx {
     this._color = new THREE.Color();
 
     // 1. Pooled 3D wood chips & splinters (InstancedMesh)
-    this.maxChips = isMobile ? 150 : 260;
+    this.maxChips = isMobile ? 220 : 260;
     this.chipCursor = 0;
     const chipGeo = new THREE.BoxGeometry(1, 1, 1);
     // Taper into an organic faceted wood chip wedge
@@ -41,7 +41,7 @@ export class ImpactVfx {
       }),
       this.maxChips
     );
-    this.chipMesh.castShadow = !isMobile;
+    this.chipMesh.castShadow = true;
     this.chipMesh.receiveShadow = true;
     this.chipMesh.frustumCulled = false;
     this.scene.add(this.chipMesh);
@@ -127,8 +127,8 @@ export class ImpactVfx {
     }
     this.puffCursor = 0;
 
-    // 4. Pooled glowing Crit / Sunforged / Celestial ember sparks (InstancedMesh, 80 max)
-    this.maxSparks = isMobile ? 48 : 84;
+    // 4. Pooled glowing Crit / Sunforged / Celestial ember sparks (InstancedMesh)
+    this.maxSparks = isMobile ? 76 : 84;
     this.sparkCursor = 0;
     this.sparkMesh = new THREE.InstancedMesh(
       new THREE.OctahedronGeometry(0.022, 0),
@@ -164,7 +164,7 @@ export class ImpactVfx {
    * Radiant ember / spark burst on Sweet-Spot Critical Cleaves or forged elemental axes!
    */
   spawnCritBurst(impactWorld, blowDir, colorHex = 0xffd272, intense = true) {
-    const count = intense ? (this.isMobile ? 16 : 26) : (this.isMobile ? 7 : 11);
+    const count = intense ? (this.isMobile ? 22 : 26) : (this.isMobile ? 10 : 11);
     const outX = -blowDir;
     for (let i = 0; i < count; i++) {
       const idx = this.sparkCursor;

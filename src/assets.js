@@ -9,7 +9,7 @@ import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
  * and synthesizes concentric heartwood ring textures.
  */
 export async function loadGameAssets(renderer) {
-  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
   const texLoader = new THREE.TextureLoader();
   const gltfLoader = new GLTFLoader();
   const hdrLoader = new HDRLoader();

@@ -56,13 +56,13 @@ const IS_MOBILE =
   !PROMO_MODE &&
   (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
     (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches));
-const MAX_DPR = IS_MOBILE ? 1.5 : 2;
+const MAX_DPR = IS_MOBILE ? 2.25 : 2;
 const MAX_QUEUED_TREES = IS_MOBILE ? 2 : 3;
 const MAX_FALLEN_TREES = IS_MOBILE ? 1 : 2;
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
-  antialias: !IS_MOBILE,
+  antialias: true,
   powerPreference: 'high-performance',
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));

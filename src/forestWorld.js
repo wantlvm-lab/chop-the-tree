@@ -86,10 +86,10 @@ export class ForestWorld {
     this.sunLight = new THREE.DirectionalLight(0xfff1d2, 2.75);
     this.sunLight.position.set(16, 26, -12);
     this.sunLight.castShadow = true;
-    const shadowRes = this.isMobile ? 1024 : 2048;
+    const shadowRes = 2048;
     this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     const sc = this.sunLight.shadow.camera;
-    const frust = this.isMobile ? 11 : 16;
+    const frust = this.isMobile ? 15 : 16;
     sc.left = -frust;
     sc.right = frust;
     sc.top = frust + 2;
@@ -98,7 +98,7 @@ export class ForestWorld {
     sc.far = 65;
     this.sunLight.shadow.bias = -0.0003;
     this.sunLight.shadow.normalBias = 0.028;
-    this.sunLight.shadow.radius = this.isMobile ? 1.5 : 2.5;
+    this.sunLight.shadow.radius = 2.4;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
@@ -336,8 +336,8 @@ export class ForestWorld {
     const spanZ = 95;
     this.forestSpanZ = spanZ;
 
-    // Mobile trims distant background count & skips alpha-discard shadow passes on distant crowns (massive GPU/thermal win!)
-    const bgTreeCount = this.isMobile ? 42 : 68;
+    // High-craft lush forest density & full dappled shadows on both mobile and desktop!
+    const bgTreeCount = this.isMobile ? 60 : 68;
     for (let i = 0; i < bgTreeCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       const x = side * (4.4 + ((i * 23) % 24) * 1.05);
@@ -346,11 +346,11 @@ export class ForestWorld {
       const proto = bgProtos[i % bgProtos.length];
       const tree = new THREE.Group();
       const barkMesh = new THREE.Mesh(proto.barkGeo, proto.barkMat);
-      barkMesh.castShadow = !this.isMobile;
+      barkMesh.castShadow = true;
       barkMesh.receiveShadow = true;
       const folMesh = new THREE.Mesh(proto.folGeo, proto.folMat);
-      folMesh.castShadow = !this.isMobile;
-      folMesh.receiveShadow = !this.isMobile;
+      folMesh.castShadow = true;
+      folMesh.receiveShadow = true;
       tree.add(barkMesh, folMesh);
 
       const sc = 0.85 + ((i * 11) % 10) * 0.045;
@@ -376,16 +376,13 @@ export class ForestWorld {
 
     // Lush CC0 Poly Haven fern clumps lining the clearing edges
     if (this.assets.fernPrototypes.length > 0) {
-      const fernCount = this.isMobile ? 22 : 40;
+      const fernCount = this.isMobile ? 34 : 40;
       for (let i = 0; i < fernCount; i++) {
         const side = i % 2 === 0 ? -1 : 1;
         const x = side * (2.2 + ((i * 19) % 11) * 0.65);
         const z = 10 - (i / fernCount) * spanZ;
         const proto = this.assets.fernPrototypes[i % this.assets.fernPrototypes.length];
         const fern = proto.clone(true);
-        if (this.isMobile) {
-          fern.traverse((o) => { if (o.isMesh) o.castShadow = false; });
-        }
         const s = 1.05 + ((i * 7) % 10) * 0.08;
         fern.scale.setScalar(s);
         fern.position.set(x, this._groundY(x, z) - 0.04, z);
