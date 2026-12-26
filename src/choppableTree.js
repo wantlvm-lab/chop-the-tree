@@ -482,18 +482,7 @@ export class ChoppableTree {
     this._buildCanopy();
 
     // Build initial unbroken continuous trunk geometry
-    // Throttle full trunk BufferGeometry rebuilds during high-speed continuous chainsaw sawing (~7Hz vs 16Hz)
-    // to prevent mobile WebGL VBO fragmentation & GC stutter while keeping visual notch growth silky-smooth!
-    const nowMs = performance.now();
-    const shouldRebuild =
-      willSever ||
-      !chopOpts.isContinuousSaw ||
-      cut.chops <= 1 ||
-      nowMs - this._lastGeoRebuildAt >= (this.isMobile ? 160 : 110);
-    if (shouldRebuild) {
-      this._lastGeoRebuildAt = nowMs;
-      this._rebuildTrunkGeometries();
-    }
+    this._rebuildTrunkGeometries();
 
     // Elden Ring Erdtree / Marvel Yggdrasil radiant golden aura, spiraling cosmic veins & golden light!
     if (isWorldTree) {
