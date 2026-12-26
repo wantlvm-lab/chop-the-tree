@@ -31,8 +31,12 @@ export const TEXT = {
     travel: '前往',
     lockedNeed: (axeName) => `🔒 需购买【${axeName}】`,
     firstAxeArrow: '木头够了！点这里买新斧头解锁新区域',
-    readyForgeKicker: '木头够了 · 可锻造新斧头',
+    nextAxeArrow: (axeName, biomeName) => `木头够了！买【${axeName}】解锁 ${biomeName}`,
+    skillUpgradeArrow: '木头够了！点这里升级强化斧头',
+    readyForgeKicker: '木头够了 · 可锻造新工具',
     readyForgeSub: (axeName, biomeName) => `购买【${axeName}】解锁 ${biomeName}`,
+    readySkillKicker: '木头够了 · 可强化升级',
+    readySkillSub: (skillName) => `工坊可升级【${skillName}】`,
     unlockComboKicker: '锻造成功 · 新区域已解锁',
     unlockComboTitle: (biomeName) => `砍完这棵将步入 ${biomeName}`,
     bossNeedAxeKicker: '需要更强的斧头',
@@ -69,8 +73,12 @@ export const TEXT = {
     travel: 'Go',
     lockedNeed: (axeName) => `🔒 Requires ${axeName}`,
     firstAxeArrow: 'Enough timber! Forge new axe to unlock next zone',
-    readyForgeKicker: 'New Axe Ready!',
+    nextAxeArrow: (axeName, biomeName) => `Ready! Buy ${axeName} for ${biomeName}`,
+    skillUpgradeArrow: 'Enough timber! Upgrade your axe in Forge',
+    readyForgeKicker: 'New Tool Ready!',
     readyForgeSub: (axeName, biomeName) => `Forge ${axeName} → Unlock ${biomeName}`,
+    readySkillKicker: 'Upgrade Ready!',
+    readySkillSub: (skillName) => `Upgrade ${skillName} in Forge`,
     unlockComboKicker: 'Axe Forged · New Region Unlocked',
     unlockComboTitle: (biomeName) => `Next tree enters ${biomeName}`,
     bossNeedAxeKicker: 'Unlock Next Difficulty',
@@ -565,12 +573,48 @@ export class ProgressionManager {
     return Boolean(next && this.state.wood >= next.cost);
   }
 
+  get cheapestAffordableSkill() {
+    let best = null;
+    for (const sk of SKILL_DEFS) {
+      const lv = this.state.skills[sk.id];
+      if (lv < sk.maxLevel && this.state.wood >= sk.costs[lv]) {
+        const cost = sk.costs[lv];
+        if (!best || cost < best.cost) {
+          best = { skill: sk, level: lv, cost };
+        }
+      }
+    }
+    return best;
+  }
+
+  canAffordAnySkill() {
+    return Boolean(this.cheapestAffordableSkill);
+  }
+
   /**
-   * Shows the animated arrow hint pointing to Forge if player has NEVER bought a new axe yet
-   * and now has enough timber to forge their first upgrade!
+   * Returns an active arrow nudge payload whenever player has enough timber for:
+   * 1) The next Axe / Chainsaw tier (highest priority — unlocks new difficulty region!)
+   * 2) Their next craft skill upgrade (when they haven't bought an axe/skill upgrade at this threshold yet)
    */
-  needsFirstAxeArrow() {
-    return this.state.unlockedAxeTier === 0 && this.canAffordNextAxe();
+  getForgeArrowPrompt() {
+    if (this.canAffordNextAxe()) {
+      const nextAxe = this.nextAxeToBuy;
+      const nextBiome = this.nextLockedBiome;
+      const key = `axe:${nextAxe.id}`;
+      const text =
+        this.state.unlockedAxeTier === 0
+          ? this.t('firstAxeArrow')
+          : nextBiome
+            ? this.t('nextAxeArrow')(nextAxe.name[this.lang], nextBiome.name[this.lang])
+            : nextAxe.name[this.lang];
+      return { key, kind: 'axe', text };
+    }
+    const sk = this.cheapestAffordableSkill;
+    if (sk) {
+      const key = `skill:${sk.skill.id}:${sk.level}`;
+      return { key, kind: 'skill', text: this.t('skillUpgradeArrow') };
+    }
+    return null;
   }
 
   /**
@@ -613,16 +657,19 @@ export class ProgressionManager {
   }
 
   addWood(amount) {
-    const before = this.canAffordNextAxe();
+    const beforeAxe = this.canAffordNextAxe();
+    const beforeSkill = this.canAffordAnySkill();
     this.state.wood += Math.max(1, Math.round(amount));
     this.save();
     return {
-      justAffordedNextAxe: !before && this.canAffordNextAxe(),
+      justAffordedNextAxe: !beforeAxe && this.canAffordNextAxe(),
+      justAffordedSkill: !beforeSkill && this.canAffordAnySkill(),
     };
   }
 
   recordTreeFelled(baseReward) {
     const beforeAffordable = this.canAffordNextAxe();
+    const beforeSkill = this.canAffordAnySkill();
     const prevBiomeIdx = this.getBiomeIndexForTree(this.state.treesFelled);
     const wasBoss = this.isBossTree(this.state.treesFelled);
 
@@ -633,6 +680,7 @@ export class ProgressionManager {
     this.save();
     return {
       justAffordedNextAxe: !beforeAffordable && this.canAffordNextAxe(),
+      justAffordedSkill: !beforeSkill && this.canAffordAnySkill(),
       biomeChanged: nextBiomeIdx !== prevBiomeIdx,
       newBiome: BIOMES[nextBiomeIdx],
       blockedByLockedAxe: wasBoss && nextBiomeIdx === prevBiomeIdx && Boolean(this.nextAxeToBuy),

@@ -91,6 +91,7 @@ const prog = new ProgressionManager();
 
 let drawerOpen = false;
 let bannerTimer = null;
+const dismissedArrowKeys = new Set();
 
 // Sound mute toggle
 soundBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -170,10 +171,16 @@ function refreshHud() {
   forgeBtn.classList.toggle('can-upgrade', canBuy);
   forgeDot.hidden = !canBuy;
 
-  // Show pointing arrow right under Forge when player has NEVER bought a new axe yet & now has enough wood!
+  // Show pointing arrow right under Forge whenever player has enough wood for a new axe/chainsaw OR skill upgrade!
+  // Dismisses cleanly once the player opens Forge to inspect it, until the next new upgrade milestone unlocks.
   if (firstAxeArrow) {
-    firstAxeArrowText.textContent = prog.t('firstAxeArrow');
-    firstAxeArrow.hidden = drawerOpen || !prog.needsFirstAxeArrow();
+    const prompt = prog.getForgeArrowPrompt();
+    if (prompt && !drawerOpen && !dismissedArrowKeys.has(prompt.key)) {
+      firstAxeArrowText.textContent = prompt.text;
+      firstAxeArrow.hidden = false;
+    } else {
+      firstAxeArrow.hidden = true;
+    }
   }
 
   if (drawerOpen) renderForgeDrawer();
@@ -189,6 +196,17 @@ function notifyNextAxeReady() {
     ? prog.t('readyForgeSub')(nextAxe.name[prog.lang], nextBiome.name[prog.lang])
     : nextAxe.name[prog.lang];
   showMilestoneBanner(prog.t('readyForgeKicker'), sub, 3000);
+}
+
+function notifySkillUpgradeReady() {
+  if (PROMO_MODE || prog.canAffordNextAxe()) return;
+  const sk = prog.cheapestAffordableSkill;
+  if (!sk) return;
+  showMilestoneBanner(
+    prog.t('readySkillKicker'),
+    prog.t('readySkillSub')(sk.skill.name[prog.lang]),
+    2400
+  );
 }
 
 const AXE_SWATCHES = ['#7a7874', '#d8e7f2', '#d4a652', '#ff9933', '#60f2cc', '#ff5a1f'];
@@ -302,6 +320,9 @@ function openForgeDrawer() {
   drawerOpen = true;
   pointerActive = false;
   isLongPressing = false;
+  // Opening Forge acknowledges the current upgrade nudge (so it won't nag repeatedly if saving up!)
+  const curPrompt = prog.getForgeArrowPrompt();
+  if (curPrompt) dismissedArrowKeys.add(curPrompt.key);
   if (firstAxeArrow) firstAxeArrow.hidden = true;
   renderForgeDrawer();
   forgeBackdrop.hidden = false;
@@ -782,7 +803,7 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
     vfx.spawnCritBurst(info.impactWorld, info.blowDir, currentTier.sparkColor, true);
     if (!PROMO_MODE) {
       const bonus = prog.critWoodBonus;
-      const { justAffordedNextAxe } = prog.addWood(bonus);
+      const { justAffordedNextAxe, justAffordedSkill } = prog.addWood(bonus);
       const critLabel =
         info.materialType === 'iron'
           ? prog.t('ironCritWord')
@@ -792,6 +813,7 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
       spawnFloatingPop(`${critLabel} +${bonus}`, info.impactWorld, 'crit');
       refreshHud();
       if (justAffordedNextAxe) notifyNextAxeReady();
+      else if (justAffordedSkill) notifySkillUpgradeReady();
     }
   } else if (currentTier.embers && info.materialType === 'wood') {
     vfx.spawnCritBurst(info.impactWorld, info.blowDir, currentTier.sparkColor, false);
@@ -811,7 +833,7 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
       }
 
       const reward = info.woodReward;
-      const { justAffordedNextAxe, biomeChanged, newBiome, blockedByLockedAxe } = prog.recordTreeFelled(reward);
+      const { justAffordedNextAxe, justAffordedSkill, biomeChanged, newBiome, blockedByLockedAxe } = prog.recordTreeFelled(reward);
       spawnFloatingPop(`+${reward} ${prog.t('woodUnit')}`, info.impactWorld, 'timber');
       refreshHud();
       if (biomeChanged) {
@@ -821,6 +843,8 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
         showMilestoneBanner(prog.t('zoneUnlock'), newBiome.name[prog.lang], 3000);
       } else if (justAffordedNextAxe) {
         notifyNextAxeReady();
+      } else if (justAffordedSkill) {
+        notifySkillUpgradeReady();
       } else if (blockedByLockedAxe) {
         const nextAxe = prog.nextAxeToBuy;
         const nextBiome = prog.nextLockedBiome;
