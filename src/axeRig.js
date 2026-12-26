@@ -6,7 +6,7 @@ import * as THREE from 'three';
  * Sunforged Gold -> Celestial Relic), dynamic swing speed scaling, and custom slash trails.
  */
 export class FirstPersonAxe {
-  constructor(camera, axeScene) {
+  constructor(camera, axeScene, metalBarMat = null) {
     this.camera = camera;
     this.root = new THREE.Group();
     this.camera.add(this.root);
@@ -42,6 +42,18 @@ export class FirstPersonAxe {
 
     // Build reusable forged 3D attachments for evolved axe tiers (hidden until unlocked!)
     this._buildTierAttachments();
+
+    // Build detailed animated PBR Heavy Timber Chainsaw (ultimate tier!)
+    this.chainsawGroup = this._buildChainsawModel(metalBarMat);
+    this.chainsawGroup.visible = false;
+    this.root.add(this.chainsawGroup);
+    this.isChainsaw = false;
+    this.chainsawSawing = false;
+    this.chainsawSide = 'right';
+    this.chainsawHeightNorm = 0;
+    this.chainPhase = 0;
+    this.chainSpeed = 4.2;
+    this._chainDummy = new THREE.Object3D();
 
     // Subtle sunlit / elemental air-slash motion arc ribbon visible at peak swing velocity
     this.slashMat = new THREE.MeshBasicMaterial({
@@ -233,33 +245,275 @@ export class FirstPersonAxe {
   }
 
   /**
-   * Switches the visible 3D axe model, metallic luster, and swing trail to match the equipped tier!
+   * Builds a multi-part first-person forestry Chainsaw oriented with:
+   * - Engine housing at origin, steel guide bar pointing straight forward along -Z
+   * - Real animated 28-tooth InstancedMesh saw chain revolving around the guide bar!
+   */
+  _buildChainsawModel(metalBarMat) {
+    const g = new THREE.Group();
+
+    const orangeMat = new THREE.MeshStandardMaterial({
+      color: 0xe85216,
+      roughness: 0.38,
+      metalness: 0.14,
+    });
+    const darkBodyMat = new THREE.MeshStandardMaterial({
+      color: 0x22252a,
+      roughness: 0.72,
+      metalness: 0.22,
+    });
+    const rubberMat = new THREE.MeshStandardMaterial({
+      color: 0x181a1d,
+      roughness: 0.9,
+      metalness: 0.05,
+    });
+    const aluMat = new THREE.MeshStandardMaterial({
+      color: 0xd0d8e0,
+      roughness: 0.28,
+      metalness: 0.9,
+    });
+    const exhaustMat = new THREE.MeshStandardMaterial({
+      color: 0x6f757c,
+      roughness: 0.42,
+      metalness: 0.86,
+    });
+    const barMat = metalBarMat
+      ? metalBarMat.clone()
+      : new THREE.MeshStandardMaterial({ color: 0xcbd5df, metalness: 0.92, roughness: 0.26 });
+    if (barMat.color) barMat.color.setHex(0xd8e2ec);
+
+    // 1. Main sculpted 2-stroke engine housing
+    const bodyMain = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.135, 0.24), orangeMat);
+    bodyMain.position.set(0, 0.02, 0.02);
+    const topHood = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.055, 0.175), orangeMat);
+    topHood.position.set(0, 0.105, 0.0);
+    topHood.rotation.x = 0.08;
+    const baseChassis = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.042, 0.27), darkBodyMat);
+    baseChassis.position.set(0, -0.058, 0.03);
+    g.add(bodyMain, topHood, baseChassis);
+
+    // 2. Side starter housing + louver cooling vents + pull-cord T-handle
+    const starterPlate = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.12, 0.155), darkBodyMat);
+    starterPlate.position.set(-0.078, 0.015, 0.03);
+    g.add(starterPlate);
+    for (let i = 0; i < 4; i++) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.075, 0.014), orangeMat);
+      rib.position.set(-0.09, 0.015, -0.015 + i * 0.03);
+      g.add(rib);
+    }
+    const pullGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.062, 8), rubberMat);
+    pullGrip.rotation.x = Math.PI * 0.5;
+    pullGrip.position.set(-0.102, 0.045, 0.08);
+    g.add(pullGrip);
+
+    // 3. Clutch cover (right side) & steel muffler exhaust (front-right)
+    const clutchCover = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.11, 0.16), orangeMat);
+    clutchCover.position.set(0.078, 0.01, -0.015);
+    const muffler = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.075, 0.085), exhaustMat);
+    muffler.position.set(0.045, 0.025, -0.125);
+    const fuelCap = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.014, 10), rubberMat);
+    fuelCap.rotation.z = Math.PI * 0.5;
+    fuelCap.position.set(-0.078, -0.032, 0.12);
+    g.add(clutchCover, muffler, fuelCap);
+
+    // 4. Curved aluminum wrap-around top/side handlebar
+    const barCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.082, -0.052, 0.04),
+      new THREE.Vector3(-0.115, 0.04, -0.01),
+      new THREE.Vector3(-0.085, 0.175, -0.04),
+      new THREE.Vector3(0.01, 0.185, -0.045),
+      new THREE.Vector3(0.082, 0.145, -0.03),
+      new THREE.Vector3(0.084, -0.045, 0.0),
+    ]);
+    const frontHandle = new THREE.Mesh(new THREE.TubeGeometry(barCurve, 22, 0.0125, 8, false), aluMat);
+    const topRubber = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.11, 10), rubberMat);
+    topRubber.rotation.z = Math.PI * 0.5;
+    topRubber.position.set(-0.01, 0.182, -0.043);
+    g.add(frontHandle, topRubber);
+
+    // 5. Rear throttle grip & hand guard + bright orange trigger
+    const rearTop = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.028, 0.165), rubberMat);
+    rearTop.position.set(0, 0.045, 0.21);
+    const rearBack = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.11, 0.026), darkBodyMat);
+    rearBack.position.set(0, -0.01, 0.285);
+    const rearBottom = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.02, 0.17), darkBodyMat);
+    rearBottom.position.set(0, -0.06, 0.21);
+    const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.036, 0.024), orangeMat);
+    trigger.position.set(0, 0.018, 0.185);
+    trigger.rotation.x = 0.35;
+    g.add(rearTop, rearBack, rearBottom, trigger);
+
+    // 6. Forward safety chain-brake shield
+    const brakeGuard = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.095, 0.014), rubberMat);
+    brakeGuard.position.set(0, 0.14, -0.105);
+    brakeGuard.rotation.x = -0.35;
+    g.add(brakeGuard);
+
+    // 7. Spiked steel bucking dogs (bite into tree bark)
+    for (let i = 0; i < 4; i++) {
+      const dog = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.038, 4), aluMat);
+      dog.rotation.x = -Math.PI * 0.5;
+      dog.position.set(0.056, -0.038 + i * 0.026, -0.132);
+      g.add(dog);
+    }
+
+    // 8. Long brushed-steel Guide Bar extending straight forward along -Z
+    this.chainBarLen = 0.54;
+    this.chainBarR = 0.042;
+    this.chainBarX = 0.048;
+    this.chainBarY = 0.005;
+    this.chainBarZStart = -0.1;
+
+    const barShape = new THREE.Shape();
+    const L = this.chainBarLen;
+    const R = this.chainBarR;
+    barShape.moveTo(0, -R);
+    barShape.lineTo(L, -R * 0.86);
+    barShape.absarc(L, 0, R * 0.86, -Math.PI * 0.5, Math.PI * 0.5, false);
+    barShape.lineTo(0, R);
+    barShape.closePath();
+
+    const barGeo = new THREE.ExtrudeGeometry(barShape, {
+      depth: 0.008,
+      bevelEnabled: true,
+      bevelThickness: 0.002,
+      bevelSize: 0.002,
+      bevelSegments: 1,
+    });
+    barGeo.translate(0, 0, -0.004);
+    // Map shape +X -> -Z (forward), shape +Y -> +Y, extrusion Z -> X thickness
+    barGeo.rotateY(Math.PI * 0.5);
+    const guideBar = new THREE.Mesh(barGeo, barMat);
+    guideBar.position.set(this.chainBarX, this.chainBarY, this.chainBarZStart);
+    g.add(guideBar);
+
+    // Decorative orange safety stripe along guide bar + sprocket rivet at nose
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.016, L * 0.62), orangeMat);
+    stripe.position.set(this.chainBarX, this.chainBarY, this.chainBarZStart - L * 0.48);
+    const sprocket = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.014, 12), exhaustMat);
+    sprocket.rotation.z = Math.PI * 0.5;
+    sprocket.position.set(this.chainBarX, this.chainBarY, this.chainBarZStart - L);
+    g.add(stripe, sprocket);
+
+    // 9. 28 Live Animated Steel Cutter Teeth revolving around the guide bar perimeter!
+    this.chainToothCount = 28;
+    const toothGeo = new THREE.BoxGeometry(0.015, 0.02, 0.026);
+    const toothMat = new THREE.MeshStandardMaterial({
+      color: 0xe6eff8,
+      metalness: 0.96,
+      roughness: 0.16,
+    });
+    this.chainTeethMesh = new THREE.InstancedMesh(toothGeo, toothMat, this.chainToothCount);
+    this.chainTeethMesh.frustumCulled = false;
+    g.add(this.chainTeethMesh);
+    this._updateChainTeeth();
+
+    return g;
+  }
+
+  _updateChainTeeth() {
+    if (!this.chainTeethMesh) return;
+    const L = this.chainBarLen;
+    const R = this.chainBarR + 0.007;
+    const halfArc = Math.PI * R;
+    const perim = 2 * L + 2 * halfArc;
+
+    for (let i = 0; i < this.chainToothCount; i++) {
+      let s = ((i / this.chainToothCount + this.chainPhase) % 1 + 1) % 1;
+      let d = s * perim;
+      let localZ = 0;
+      let localY = 0;
+      let pitch = 0;
+
+      if (d < L) {
+        // Top straight moving forward toward nose (-Z)
+        localZ = -d;
+        localY = R;
+        pitch = 0;
+      } else if (d < L + halfArc) {
+        // Nose sprocket semicircle
+        const a = Math.PI * 0.5 - ((d - L) / halfArc) * Math.PI;
+        localZ = -L - Math.cos(a) * R;
+        localY = Math.sin(a) * R;
+        pitch = -(Math.PI * 0.5 - a);
+      } else if (d < 2 * L + halfArc) {
+        // Bottom straight returning toward engine (+Z)
+        const u = d - (L + halfArc);
+        localZ = -(L - u);
+        localY = -R;
+        pitch = Math.PI;
+      } else {
+        // Rear clutch semicircle
+        const a = -Math.PI * 0.5 - ((d - (2 * L + halfArc)) / halfArc) * Math.PI;
+        localZ = -Math.cos(a) * R;
+        localY = Math.sin(a) * R;
+        pitch = -(Math.PI * 0.5 - a);
+      }
+
+      this._chainDummy.position.set(
+        this.chainBarX,
+        this.chainBarY + localY,
+        this.chainBarZStart + localZ
+      );
+      this._chainDummy.rotation.set(pitch, 0, 0);
+      // Alternate left/right cutter raker offset for authentic saw-chain bite look
+      this._chainDummy.scale.set(i % 2 === 0 ? 1.05 : 0.85, i % 2 === 0 ? 1.1 : 0.72, 1);
+      this._chainDummy.updateMatrix();
+      this.chainTeethMesh.setMatrixAt(i, this._chainDummy.matrix);
+    }
+    this.chainTeethMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /**
+   * Switches the visible 3D tool (Evolving Axes OR Heavy Timber Chainsaw) & trail color!
    */
   applyTier(tier, celebrate = false) {
     this.currentTierId = tier.id;
+    this.isChainsaw = Boolean(tier.isChainsaw);
     this.slashMat.color.setHex(tier.slashColor);
 
-    for (const [key, grp] of Object.entries(this.attachGroups)) {
-      grp.visible = key === tier.id;
-    }
-
-    // Subtle handle/head wood finish upgrade on the base Poly Haven model
-    const tintByTier = {
-      iron: 0xffffff,
-      steel: 0xe8e0d6,
-      twinbit: 0xd8c2a6,
-      sunforged: 0xa68970,
-      celestial: 0xd4e2dc,
-    };
-    const tint = tintByTier[tier.id] || 0xffffff;
-    for (const m of this.baseMeshes) {
-      if (m.material && m.material.color) {
-        m.material.color.setHex(tint);
+    this.axeHolder.visible = !this.isChainsaw;
+    this.chainsawGroup.visible = this.isChainsaw;
+    if (!this.isChainsaw) {
+      this.chainsawSawing = false;
+      for (const [key, grp] of Object.entries(this.attachGroups)) {
+        grp.visible = key === tier.id;
       }
+
+      const tintByTier = {
+        iron: 0xffffff,
+        steel: 0xe8e0d6,
+        twinbit: 0xd8c2a6,
+        sunforged: 0xa68970,
+        celestial: 0xd4e2dc,
+      };
+      const tint = tintByTier[tier.id] || 0xffffff;
+      for (const m of this.baseMeshes) {
+        if (m.material && m.material.color) {
+          m.material.color.setHex(tint);
+        }
+      }
+    } else {
+      this.phase = 'idle';
+      this.phaseTime = 0;
+      this.chainSpeed = 16;
     }
 
     if (celebrate) {
       this.forgePulse = 1.0;
+    }
+  }
+
+  /**
+   * Engages or releases continuous horizontal chainsaw cutting right inside the trunk notch!
+   */
+  setChainsawSawing(active, side = 'right', heightNorm = 0) {
+    this.chainsawSawing = Boolean(active && this.isChainsaw);
+    if (this.chainsawSawing) {
+      this.chainsawSide = side;
+      this.chainsawHeightNorm = THREE.MathUtils.clamp(heightNorm, -1.0, 1.15);
+      this.restSide = side;
+      this.phase = 'idle';
     }
   }
 
@@ -298,6 +552,32 @@ export class FirstPersonAxe {
       rightWindup: this._makeSwingPose([0.5, -0.26, -0.34], -1.18, -0.04, -0.18, 'right'),
       rightImpact: this._makeSwingPose([0.06, -0.17, -0.58], -0.16, 0.04, -0.12, 'right'),
       rightFollow: this._makeSwingPose([-0.14, -0.22, -0.46], 0.18, 0.06, -0.1, 'right'),
+
+      // Chainsaw dedicated poses (bar points forward along -Z; rolls sideways horizontally to cut!)
+      csIdleRight: {
+        pos: new THREE.Vector3(0.28, -0.31, -0.44),
+        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.06, 0.3, -0.08, 'YXZ')),
+      },
+      csIdleLeft: {
+        pos: new THREE.Vector3(-0.28, -0.31, -0.44),
+        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.06, -0.3, 0.08, 'YXZ')),
+      },
+      csSawRight: {
+        pos: new THREE.Vector3(0.22, -0.14, -0.58),
+        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.02, 0.42, 1.24, 'YXZ')),
+      },
+      csSawLeft: {
+        pos: new THREE.Vector3(-0.22, -0.14, -0.58),
+        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.02, -0.42, -1.24, 'YXZ')),
+      },
+      csWindRight: {
+        pos: new THREE.Vector3(0.38, -0.22, -0.42),
+        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.04, 0.12, 1.15, 'YXZ')),
+      },
+      csWindLeft: {
+        pos: new THREE.Vector3(-0.38, -0.22, -0.42),
+        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.04, -0.12, -1.15, 'YXZ')),
+      },
     };
   }
 
@@ -368,20 +648,61 @@ export class FirstPersonAxe {
       this.forgePulse = Math.max(0, this.forgePulse - dt * 2.2);
     }
 
+    // Live animated steel saw-chain teeth (idles smoothly, blurs at full throttle when cutting!)
+    if (this.isChainsaw) {
+      const targetSpd = this.chainsawSawing || this.phase === 'strike' || this.phase === 'bite' ? 30.0 : 3.2;
+      this.chainSpeed = THREE.MathUtils.damp(this.chainSpeed, targetSpd, 10, dt);
+      this.chainPhase = (this.chainPhase + dt * this.chainSpeed * 0.25) % 1;
+      this._updateChainTeeth();
+    }
+
+    // Continuous Chainsaw Sawing pose: drives guide bar deep into trunk & vibrates at 2-stroke RPM!
+    if (this.isChainsaw && this.chainsawSawing) {
+      const base = this.chainsawSide === 'left' ? this.poses.csSawLeft : this.poses.csSawRight;
+      const hShiftY = this.chainsawHeightNorm * 0.22;
+      const vibX = Math.sin(elapsed * 255) * 0.0085;
+      const vibY = Math.cos(elapsed * 215) * 0.0075;
+      const pushZ = Math.sin(elapsed * 26) * 0.018;
+
+      this._targetPos.set(
+        base.pos.x * portraitXScale + vibX,
+        base.pos.y + hShiftY + vibY,
+        base.pos.z + pushZ
+      );
+      this._elevQuat.setFromAxisAngle(this._xAxis, this.chainsawHeightNorm * 0.2);
+      this._targetQuat.multiplyQuaternions(this._elevQuat, base.quat);
+
+      const k = 1 - Math.exp(-20 * dt);
+      this._curPos.lerp(this._targetPos, k);
+      this._curQuat.slerp(this._targetQuat, k);
+      this.slashMat.opacity = THREE.MathUtils.damp(this.slashMat.opacity, 0, 22, dt);
+
+      this.root.position.copy(this._curPos);
+      this.root.quaternion.copy(this._curQuat);
+      return;
+    }
+
     if (this.phase === 'idle') {
-      const base = this.restSide === 'right' ? this.poses.idleRight : this.poses.idleLeft;
+      const base = this.isChainsaw
+        ? this.restSide === 'right'
+          ? this.poses.csIdleRight
+          : this.poses.csIdleLeft
+        : this.restSide === 'right'
+          ? this.poses.idleRight
+          : this.poses.idleLeft;
       const breathY = Math.sin(elapsed * 2.1) * 0.008;
       const breathX = Math.cos(elapsed * 1.05) * 0.006;
+      const engineIdleVib = this.isChainsaw ? Math.sin(elapsed * 92) * 0.0024 : 0;
 
       const walkX = Math.sin(this.walkBobPhase) * 0.022 * this.walkBobAmp;
       const walkY = Math.abs(Math.cos(this.walkBobPhase)) * 0.026 * this.walkBobAmp;
       const dragShift = -this.dragPreview * 0.08;
-      // Celebratory raise/heft when forging a new axe!
+      // Celebratory raise/heft when forging a new axe or revving up the Chainsaw!
       const forgeLift = Math.sin(this.forgePulse * Math.PI) * 0.11;
 
       this._targetPos.set(
-        base.pos.x * portraitXScale + breathX + walkX + dragShift,
-        base.pos.y + breathY - walkY + forgeLift,
+        base.pos.x * portraitXScale + breathX + walkX + dragShift + engineIdleVib,
+        base.pos.y + breathY - walkY + forgeLift + engineIdleVib * 0.7,
         base.pos.z - forgeLift * 0.35
       );
       this._targetQuat.copy(base.quat);
@@ -398,12 +719,18 @@ export class FirstPersonAxe {
       this._curQuat.slerp(this._targetQuat, k);
       this.slashMat.opacity = THREE.MathUtils.damp(this.slashMat.opacity, 0, 18, dt);
     } else if (this.phase === 'windup') {
-      const dur = 0.082 / this.swingSpeed;
+      const dur = (this.isChainsaw ? 0.055 : 0.082) / this.swingSpeed;
       this.phaseTime += dt;
       const t = THREE.MathUtils.clamp(this.phaseTime / dur, 0, 1);
       const e = 1 - Math.pow(1 - t, 2.2);
 
-      const w = this.swingSide === 'left' ? this.poses.leftWindup : this.poses.rightWindup;
+      const w = this.isChainsaw
+        ? this.swingSide === 'left'
+          ? this.poses.csWindLeft
+          : this.poses.csWindRight
+        : this.swingSide === 'left'
+          ? this.poses.leftWindup
+          : this.poses.rightWindup;
       this._applyHeightOffset(w, portraitXScale, this._targetPos, this._targetQuat, true);
       this._curPos.lerpVectors(this._startPos, this._targetPos, e);
       this._curQuat.slerpQuaternions(this._startQuat, this._targetQuat, e);
@@ -415,18 +742,30 @@ export class FirstPersonAxe {
         this._startQuat.copy(this._curQuat);
       }
     } else if (this.phase === 'strike') {
-      const dur = 0.082 / this.swingSpeed;
+      const dur = (this.isChainsaw ? 0.068 : 0.082) / this.swingSpeed;
       this.phaseTime += dt;
       const t = THREE.MathUtils.clamp(this.phaseTime / dur, 0, 1);
       const e = t * t * (2.6 - 1.6 * t);
 
-      const imp = this.swingSide === 'left' ? this.poses.leftImpact : this.poses.rightImpact;
-      this._applyHeightOffset(imp, portraitXScale, this._targetPos, this._targetQuat, false);
+      const imp = this.isChainsaw
+        ? this.swingSide === 'left'
+          ? this.poses.csSawLeft
+          : this.poses.csSawRight
+        : this.swingSide === 'left'
+          ? this.poses.leftImpact
+          : this.poses.rightImpact;
+      this._applyHeightOffset(imp, portraitXScale, this._targetPos, this._targetQuat, this.isChainsaw);
       this._curPos.lerpVectors(this._startPos, this._targetPos, Math.min(1, e));
       this._curQuat.slerpQuaternions(this._startQuat, this._targetQuat, Math.min(1, e));
 
       // Higher tier axes show slightly more luminous slash trails
-      const tierBoost = this.currentTierId === 'celestial' ? 0.42 : this.currentTierId === 'sunforged' ? 0.36 : 0.24;
+      const tierBoost = this.isChainsaw
+        ? 0.28
+        : this.currentTierId === 'celestial'
+          ? 0.42
+          : this.currentTierId === 'sunforged'
+            ? 0.36
+            : 0.24;
       this.slashMat.opacity = Math.sin(t * Math.PI) * tierBoost;
       this.slashMesh.position.y = -0.08 + this.swingHeightNorm * 0.21;
       this.slashMesh.rotation.z =
@@ -445,13 +784,20 @@ export class FirstPersonAxe {
       }
     } else if (this.phase === 'bite') {
       this.phaseTime += dt;
-      const t = THREE.MathUtils.clamp(this.phaseTime / this.biteDuration, 0, 1);
+      const biteDur = this.isChainsaw ? 0.095 : this.biteDuration;
+      const t = THREE.MathUtils.clamp(this.phaseTime / biteDur, 0, 1);
       const decay = 1 - t;
-      const vib = Math.sin(this.phaseTime * 210) * 0.011 * decay;
-      const vibY = Math.cos(this.phaseTime * 170) * 0.006 * decay;
+      const vib = Math.sin(this.phaseTime * (this.isChainsaw ? 270 : 210)) * (this.isChainsaw ? 0.013 : 0.011) * (this.isChainsaw ? 1 : decay);
+      const vibY = Math.cos(this.phaseTime * (this.isChainsaw ? 220 : 170)) * 0.007 * (this.isChainsaw ? 1 : decay);
 
-      const imp = this.swingSide === 'left' ? this.poses.leftImpact : this.poses.rightImpact;
-      this._applyHeightOffset(imp, portraitXScale, this._targetPos, this._targetQuat, false);
+      const imp = this.isChainsaw
+        ? this.swingSide === 'left'
+          ? this.poses.csSawLeft
+          : this.poses.csSawRight
+        : this.swingSide === 'left'
+          ? this.poses.leftImpact
+          : this.poses.rightImpact;
+      this._applyHeightOffset(imp, portraitXScale, this._targetPos, this._targetQuat, this.isChainsaw);
       this._curPos.set(
         this._targetPos.x + vib,
         this._targetPos.y + vibY,
@@ -465,15 +811,21 @@ export class FirstPersonAxe {
         this.phaseTime = 0;
         this._startPos.copy(this._curPos);
         this._startQuat.copy(this._curQuat);
-        this.restSide = this.swingSide === 'left' ? 'right' : 'left';
+        this.restSide = this.isChainsaw ? this.swingSide : this.swingSide === 'left' ? 'right' : 'left';
       }
     } else if (this.phase === 'recover') {
-      const dur = 0.21 / this.swingSpeed;
+      const dur = (this.isChainsaw ? 0.14 : 0.21) / this.swingSpeed;
       this.phaseTime += dt;
       const t = THREE.MathUtils.clamp(this.phaseTime / dur, 0, 1);
       const e = 1 - Math.pow(1 - t, 3);
 
-      const rest = this.restSide === 'right' ? this.poses.idleRight : this.poses.idleLeft;
+      const rest = this.isChainsaw
+        ? this.restSide === 'right'
+          ? this.poses.csIdleRight
+          : this.poses.csIdleLeft
+        : this.restSide === 'right'
+          ? this.poses.idleRight
+          : this.poses.idleLeft;
       this._targetPos.set(rest.pos.x * portraitXScale, rest.pos.y, rest.pos.z);
 
       const pullArc = Math.sin(t * Math.PI) * 0.075;

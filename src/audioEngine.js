@@ -18,6 +18,7 @@ export class ChopAudioEngine {
     this.ambienceStarted = false;
     this.htmlAudioUnlocked = false;
     this.silentHtmlAudio = null;
+    this.chainsawLoop = null;
 
     this._bindMobileUnlockListeners();
   }
@@ -32,7 +33,9 @@ export class ChopAudioEngine {
       window.addEventListener(evt, onGesture, { capture: true, passive: true });
     }
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && this.ctx && this.ctx.state !== 'running') {
+      if (document.hidden) {
+        this.stopChainsawLoop();
+      } else if (this.ctx && this.ctx.state !== 'running') {
         this.ctx.resume().catch(() => {});
       }
     });
@@ -784,5 +787,240 @@ export class ChopAudioEngine {
       osc.start(st);
       osc.stop(st + 0.9);
     });
+  }
+
+  /**
+   * Iconic pull-cord rip + roaring 2-stroke engine fire-up BRAAAP when forging/equipping the Chainsaw!
+   */
+  playChainsawStartup() {
+    this.vibrate([30, 15, 60, 20, 40]);
+    if (!this._ensureRunning()) return;
+    const t = this.ctx.currentTime + 0.004;
+
+    // Pull-cord starter zip
+    const zip = this.ctx.createBufferSource();
+    zip.buffer = this.noiseBuffer;
+    const zf = this.ctx.createBiquadFilter();
+    zf.type = 'bandpass';
+    zf.frequency.setValueAtTime(900, t);
+    zf.frequency.exponentialRampToValueAtTime(2400, t + 0.14);
+    zf.Q.value = 3.2;
+    const zg = this.ctx.createGain();
+    zg.gain.setValueAtTime(0.32, t);
+    zg.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    zip.connect(zf);
+    zf.connect(zg);
+    zg.connect(this.master);
+    this._autoCleanup(zip, [zip, zf, zg]);
+    zip.start(t);
+    zip.stop(t + 0.17);
+
+    // 2-stroke BRAAAP rev up & settle to aggressive idle!
+    const st = t + 0.13;
+    const eng = this.ctx.createOscillator();
+    eng.type = 'sawtooth';
+    eng.frequency.setValueAtTime(48, st);
+    eng.frequency.exponentialRampToValueAtTime(142, st + 0.24);
+    eng.frequency.exponentialRampToValueAtTime(56, st + 0.62);
+
+    const sub = this.ctx.createOscillator();
+    sub.type = 'square';
+    sub.frequency.setValueAtTime(24, st);
+    sub.frequency.exponentialRampToValueAtTime(71, st + 0.24);
+    sub.frequency.exponentialRampToValueAtTime(28, st + 0.62);
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(340, st);
+    bp.frequency.exponentialRampToValueAtTime(920, st + 0.24);
+    bp.frequency.exponentialRampToValueAtTime(380, st + 0.62);
+    bp.Q.value = 1.6;
+
+    const eg = this.ctx.createGain();
+    eg.gain.setValueAtTime(0.001, st);
+    eg.gain.linearRampToValueAtTime(0.42, st + 0.08);
+    eg.gain.exponentialRampToValueAtTime(0.001, st + 0.66);
+
+    eng.connect(bp);
+    sub.connect(bp);
+    bp.connect(eg);
+    eg.connect(this.master);
+    this._autoCleanup(eng, [eng, sub, bp, eg]);
+    eng.start(st);
+    sub.start(st);
+    eng.stop(st + 0.68);
+    sub.stop(st + 0.68);
+  }
+
+  /**
+   * Snappy high-RPM 2-stroke chainsaw rip-slash burst for single tap / swipe cuts!
+   */
+  playChainsawRev(side = 'right', materialType = 'wood') {
+    this.vibrate([26, 10, 32]);
+    if (!this._ensureRunning()) return;
+    const t = this.ctx.currentTime + 0.003;
+    const dest = this._getPanDest(side);
+
+    const eng = this.ctx.createOscillator();
+    eng.type = 'sawtooth';
+    eng.frequency.setValueAtTime(64, t);
+    eng.frequency.exponentialRampToValueAtTime(152, t + 0.1);
+    eng.frequency.exponentialRampToValueAtTime(72, t + 0.27);
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(520, t);
+    bp.frequency.exponentialRampToValueAtTime(1150, t + 0.1);
+    bp.Q.value = 1.4;
+
+    const eg = this.ctx.createGain();
+    eg.gain.setValueAtTime(0.001, t);
+    eg.gain.linearRampToValueAtTime(0.38, t + 0.045);
+    eg.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+
+    eng.connect(bp);
+    bp.connect(eg);
+    eg.connect(dest);
+    this._autoCleanup(eng, [eng, bp, eg]);
+    eng.start(t);
+    eng.stop(t + 0.3);
+
+    // Saw-chain ripping teeth noise tuned to wood / stone / iron
+    const rip = this.ctx.createBufferSource();
+    rip.buffer = this.noiseBuffer;
+    const rf = this.ctx.createBiquadFilter();
+    rf.type = 'bandpass';
+    rf.frequency.value = materialType === 'iron' ? 3500 : materialType === 'stone' ? 2450 : 1420;
+    rf.Q.value = materialType === 'iron' ? 2.8 : 1.5;
+    const rg = this.ctx.createGain();
+    rg.gain.setValueAtTime(0.001, t + 0.04);
+    rg.gain.linearRampToValueAtTime(0.45, t + 0.09);
+    rg.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    rip.connect(rf);
+    rf.connect(rg);
+    rg.connect(dest);
+    this._autoCleanup(rip, [rip, rf, rg]);
+    rip.start(t + 0.04);
+    rip.stop(t + 0.27);
+  }
+
+  /**
+   * Starts a roaring continuous 2-stroke chainsaw loop while holding the blade in the trunk!
+   */
+  startChainsawLoop(materialType = 'wood') {
+    if (!this._ensureRunning()) return;
+    if (this.chainsawLoop) {
+      // Update material bite filter live if switching trees/materials!
+      const f = materialType === 'iron' ? 3550 : materialType === 'stone' ? 2450 : 1380;
+      this.chainsawLoop.ripFilter.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.04);
+      return;
+    }
+
+    const t = this.ctx.currentTime;
+    const eng = this.ctx.createOscillator();
+    eng.type = 'sawtooth';
+    eng.frequency.setValueAtTime(62, t);
+    eng.frequency.exponentialRampToValueAtTime(138, t + 0.14);
+
+    const sub = this.ctx.createOscillator();
+    sub.type = 'square';
+    sub.frequency.setValueAtTime(31, t);
+    sub.frequency.exponentialRampToValueAtTime(69, t + 0.14);
+
+    // Cylinder-firing sputter modulation
+    const lfo = this.ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(36, t);
+    const lfoGain = this.ctx.createGain();
+    lfoGain.gain.setValueAtTime(18, t);
+    lfo.connect(lfoGain);
+    lfoGain.connect(eng.frequency);
+
+    const engFilter = this.ctx.createBiquadFilter();
+    engFilter.type = 'bandpass';
+    engFilter.frequency.setValueAtTime(680, t);
+    engFilter.Q.value = 1.3;
+
+    const engGain = this.ctx.createGain();
+    engGain.gain.setValueAtTime(0.001, t);
+    engGain.gain.linearRampToValueAtTime(0.32, t + 0.09);
+
+    eng.connect(engFilter);
+    sub.connect(engFilter);
+    engFilter.connect(engGain);
+    engGain.connect(this.master);
+
+    // Continuous chain-teeth ripping wood / grinding stone / shrieking iron noise
+    const rip = this.ctx.createBufferSource();
+    rip.buffer = this.noiseBuffer;
+    rip.loop = true;
+    const ripFilter = this.ctx.createBiquadFilter();
+    ripFilter.type = 'bandpass';
+    ripFilter.frequency.value =
+      materialType === 'iron' ? 3550 : materialType === 'stone' ? 2450 : 1380;
+    ripFilter.Q.value = materialType === 'iron' ? 2.6 : 1.4;
+    const ripGain = this.ctx.createGain();
+    ripGain.gain.setValueAtTime(0.001, t);
+    ripGain.gain.linearRampToValueAtTime(0.38, t + 0.1);
+    rip.connect(ripFilter);
+    ripFilter.connect(ripGain);
+    ripGain.connect(this.master);
+
+    eng.start(t);
+    sub.start(t);
+    lfo.start(t);
+    rip.start(t);
+
+    this.chainsawLoop = {
+      eng,
+      sub,
+      lfo,
+      lfoGain,
+      engFilter,
+      engGain,
+      rip,
+      ripFilter,
+      ripGain,
+    };
+  }
+
+  /**
+   * Smoothly spools down the 2-stroke engine & disconnects every node (zero leaks!).
+   */
+  stopChainsawLoop() {
+    const loop = this.chainsawLoop;
+    if (!loop || !this.ctx) return;
+    this.chainsawLoop = null;
+
+    const t = this.ctx.currentTime;
+    const stopAt = t + 0.18;
+    try {
+      loop.eng.frequency.cancelScheduledValues(t);
+      loop.eng.frequency.setValueAtTime(Math.max(45, loop.eng.frequency.value), t);
+      loop.eng.frequency.exponentialRampToValueAtTime(48, stopAt);
+
+      loop.sub.frequency.cancelScheduledValues(t);
+      loop.sub.frequency.setValueAtTime(Math.max(22, loop.sub.frequency.value), t);
+      loop.sub.frequency.exponentialRampToValueAtTime(24, stopAt);
+
+      loop.engGain.gain.cancelScheduledValues(t);
+      loop.engGain.gain.setValueAtTime(Math.max(0.001, loop.engGain.gain.value), t);
+      loop.engGain.gain.exponentialRampToValueAtTime(0.001, stopAt);
+
+      loop.ripGain.gain.cancelScheduledValues(t);
+      loop.ripGain.gain.setValueAtTime(Math.max(0.001, loop.ripGain.gain.value), t);
+      loop.ripGain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+
+      const nodes = Object.values(loop);
+      this._autoCleanup(loop.eng, nodes);
+      loop.eng.stop(stopAt + 0.02);
+      loop.sub.stop(stopAt + 0.02);
+      loop.lfo.stop(stopAt + 0.02);
+      loop.rip.stop(stopAt + 0.02);
+    } catch {
+      for (const n of Object.values(loop)) {
+        try { n.disconnect(); } catch { /* ignore */ }
+      }
+    }
   }
 }

@@ -159,7 +159,7 @@ function refreshHud() {
   if (drawerOpen) renderForgeDrawer();
 }
 
-const AXE_SWATCHES = ['#7a7874', '#d8e7f2', '#d4a652', '#ff9933', '#60f2cc'];
+const AXE_SWATCHES = ['#7a7874', '#d8e7f2', '#d4a652', '#ff9933', '#60f2cc', '#ff5a1f'];
 
 function renderForgeDrawer() {
   const lang = prog.lang;
@@ -258,6 +258,7 @@ function renderForgeDrawer() {
 
 function openForgeDrawer() {
   audio.unlock();
+  stopChainsawSawing();
   drawerOpen = true;
   pointerActive = false;
   isLongPressing = false;
@@ -301,8 +302,13 @@ axeListEl.addEventListener('click', (e) => {
   const res = prog.buyOrEquipAxe(idx);
   if (res) {
     const tier = prog.currentAxe;
+    stopChainsawSawing();
     if (axe) axe.applyTier(tier, res === 'forged');
-    audio.playForgeUnlock(res === 'forged');
+    if (tier.isChainsaw) {
+      audio.playChainsawStartup();
+    } else {
+      audio.playForgeUnlock(res === 'forged');
+    }
     refreshHud();
     if (res === 'forged') {
       closeForgeDrawer();
@@ -390,6 +396,17 @@ let nextSpawnZ = -3.4;
 
 // Dramatic slow-mo snap timer for Milestone Titan Trees!
 let slowMoTimer = 0;
+let isChainsawSawingNow = false;
+let sawTickTimer = 0;
+
+function stopChainsawSawing() {
+  if (isChainsawSawingNow) {
+    isChainsawSawingNow = false;
+    sawTickTimer = 0;
+    if (axe) axe.setChainsawSawing(false);
+    audio.stopChainsawLoop();
+  }
+}
 
 // Player position & smooth first-person head orientation state
 const playerPos = new THREE.Vector3(0, 1.56, 0);
@@ -645,103 +662,125 @@ function requestChop(side, hitY = 1.04) {
   executeChop(side, hitY);
 }
 
+function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = false) {
+  if (!activeTree || activeTree.severed) return;
+  const currentTier = prog.currentAxe;
+
+  const info = activeTree.applyChop(
+    impactSide,
+    hitY,
+    (crashPos, mass, _height, fallDirXZ, materialType) => {
+      treeHasCrashed = true;
+      fallWatchTimer = 0;
+      addGroundCrashCameraImpulse(mass);
+      audio.playGroundCrash(mass, materialType);
+      recordPromoEvent('crash', { mass });
+      vfx.spawnGroundCrash(activeTree, crashPos, mass, fallDirXZ);
+    },
+    {
+      power: (PROMO_MODE ? 1.0 : prog.chopPower) * powerMult,
+      critMultiplier: prog.critMultiplier,
+    }
+  );
+
+  if (!info) return;
+
+  if (isContinuousSaw) {
+    // High-frequency continuous sawing rumble & subtle haptic buzz
+    camShake.trauma = Math.min(0.62, Math.max(camShake.trauma, info.severed ? 0.62 : 0.3));
+    camShake.traumaFreq = 58;
+    camShake.velX += info.blowDir * 0.16;
+    if (info.severed) {
+      addChopCameraImpulse(info.blowDir, info.radius, true, info.isCrit);
+      audio.playChopImpact(info);
+    } else {
+      audio.vibrate(14);
+    }
+  } else {
+    addChopCameraImpulse(info.blowDir, info.radius, info.severed, info.isCrit);
+    audio.playChopImpact(info);
+  }
+
+  recordPromoEvent('chop', {
+    side: info.side,
+    radius: info.radius,
+    severed: info.severed,
+    creaking: info.creaking,
+    remainingRatio: info.remainingRatio,
+  });
+  vfx.spawnChopBurst(activeTree, info);
+
+  // Sweet-Spot Critical Cleave reward & fiery/celestial/chainsaw sparks!
+  if (info.isCrit) {
+    audio.playCritChime();
+    vfx.spawnCritBurst(info.impactWorld, info.blowDir, currentTier.sparkColor, true);
+    if (!PROMO_MODE) {
+      const bonus = prog.critWoodBonus;
+      prog.addWood(bonus);
+      const critLabel =
+        info.materialType === 'iron'
+          ? prog.t('ironCritWord')
+          : info.materialType === 'stone'
+            ? prog.t('stoneCritWord')
+            : prog.t('critWord');
+      spawnFloatingPop(`${critLabel} +${bonus}`, info.impactWorld, 'crit');
+      refreshHud();
+    }
+  } else if (currentTier.embers && info.materialType === 'wood') {
+    vfx.spawnCritBurst(info.impactWorld, info.blowDir, currentTier.sparkColor, false);
+  }
+
+  if (info.severed) {
+    stopChainsawSawing();
+    gamePhase = 'watching_fall';
+    fallWatchTimer = 0;
+    treeHasCrashed = false;
+    bufferedChop = null;
+
+    if (!PROMO_MODE) {
+      if (info.isBoss) {
+        slowMoTimer = 0.28;
+        vfx.spawnCritBurst(info.impactWorld, info.blowDir, 0xffd378, true);
+      }
+
+      const reward = info.woodReward;
+      const { biomeChanged, newBiome } = prog.recordTreeFelled(reward);
+      spawnFloatingPop(`+${reward} ${prog.t('woodUnit')}`, info.impactWorld, 'timber');
+      refreshHud();
+
+      if (biomeChanged) {
+        world.setBiome(newBiome, false);
+        audio.playBiomeFanfare();
+        showMilestoneBanner(prog.t('zoneUnlock'), newBiome.name[prog.lang], 3000);
+      }
+    }
+  }
+}
+
 function executeChop(side, hitY = 1.04) {
   if (!activeTree || activeTree.severed) return;
 
   totalSwingsEver += 1;
   if (totalSwingsEver === 2 && swipeHint && !PROMO_MODE) {
-    // Briefly show weak-spot tip once before fading permanently!
     swipeHintLabel.textContent = prog.t('hintKnot');
   } else if (totalSwingsEver >= 4 && swipeHint && !swipeHint.classList.contains('hidden')) {
     swipeHint.classList.add('hidden');
   }
 
-  audio.playWhoosh(side);
+  const currentTier = prog.currentAxe;
+  if (currentTier.isChainsaw) {
+    audio.playChainsawRev(side, activeTree.materialType);
+  } else {
+    audio.playWhoosh(side);
+  }
   recordPromoEvent('whoosh', { side });
 
   const biteDur = THREE.MathUtils.clamp(0.034 + activeTree.radius * 0.042, 0.036, 0.062);
   const heightNorm = THREE.MathUtils.clamp((hitY - 1.05) / 0.82, -1.0, 1.15);
   const swingSpeed = PROMO_MODE ? 1.0 : prog.swingSpeed;
-  const currentTier = prog.currentAxe;
 
   axe.startSwing(side, biteDur, heightNorm, swingSpeed, (impactSide) => {
-    if (!activeTree || activeTree.severed) return;
-
-    const info = activeTree.applyChop(
-      impactSide,
-      hitY,
-      (crashPos, mass, _height, fallDirXZ, materialType) => {
-        treeHasCrashed = true;
-        fallWatchTimer = 0;
-        addGroundCrashCameraImpulse(mass);
-        audio.playGroundCrash(mass, materialType);
-        recordPromoEvent('crash', { mass });
-        vfx.spawnGroundCrash(activeTree, crashPos, mass, fallDirXZ);
-      },
-      {
-        power: PROMO_MODE ? 1.0 : prog.chopPower,
-        critMultiplier: prog.critMultiplier,
-      }
-    );
-
-    if (!info) return;
-
-    addChopCameraImpulse(info.blowDir, info.radius, info.severed, info.isCrit);
-    audio.playChopImpact(info);
-    recordPromoEvent('chop', {
-      side: info.side,
-      radius: info.radius,
-      severed: info.severed,
-      creaking: info.creaking,
-      remainingRatio: info.remainingRatio,
-    });
-    vfx.spawnChopBurst(activeTree, info);
-
-    // Sweet-Spot Critical Cleave reward & fiery/celestial forged axe ember sparks!
-    if (info.isCrit) {
-      audio.playCritChime();
-      vfx.spawnCritBurst(info.impactWorld, info.blowDir, currentTier.sparkColor, true);
-      if (!PROMO_MODE) {
-        const bonus = prog.critWoodBonus;
-        prog.addWood(bonus);
-        const critLabel =
-          info.materialType === 'iron'
-            ? prog.t('ironCritWord')
-            : info.materialType === 'stone'
-              ? prog.t('stoneCritWord')
-              : prog.t('critWord');
-        spawnFloatingPop(`${critLabel} +${bonus}`, info.impactWorld, 'crit');
-        refreshHud();
-      }
-    } else if (currentTier.embers && info.materialType === 'wood') {
-      vfx.spawnCritBurst(info.impactWorld, info.blowDir, currentTier.sparkColor, false);
-    }
-
-    if (info.severed) {
-      gamePhase = 'watching_fall';
-      fallWatchTimer = 0;
-      treeHasCrashed = false;
-      bufferedChop = null;
-
-      if (!PROMO_MODE) {
-        // Dramatic brief slow-mo snap when felling a Monumental Titan Boss Tree!
-        if (info.isBoss) {
-          slowMoTimer = 0.28;
-          vfx.spawnCritBurst(info.impactWorld, info.blowDir, 0xffd378, true);
-        }
-
-        const reward = info.woodReward;
-        const { biomeChanged, newBiome } = prog.recordTreeFelled(reward);
-        spawnFloatingPop(`+${reward} ${prog.t('woodUnit')}`, info.impactWorld, 'timber');
-        refreshHud();
-
-        if (biomeChanged) {
-          world.setBiome(newBiome, false);
-          audio.playBiomeFanfare();
-          showMilestoneBanner(prog.t('zoneUnlock'), newBiome.name[prog.lang], 3000);
-        }
-      }
-    }
+    processImpact(impactSide, hitY, currentTier.isChainsaw ? 2.0 : 1.0, false);
   });
 }
 
@@ -845,6 +884,7 @@ function handlePointerEnd(e) {
   pointerActive = false;
   pointerId = null;
   isLongPressing = false;
+  stopChainsawSawing();
   if (axe) axe.setDragPreview(0);
 }
 
@@ -881,6 +921,7 @@ window.addEventListener('keyup', (e) => {
     (e.code === 'Space' && heldKeySide === 'alt')
   ) {
     heldKeySide = null;
+    stopChainsawSawing();
   }
 });
 
@@ -942,27 +983,64 @@ function stepFrame(rawDt, elapsed) {
     assets.foliageWindUniform.value = elapsed;
   }
 
-  // Long-press continuous chopping (mobile touch, mouse hold, or held keyboard key!)
+  // Long-press continuous chopping OR real-time roaring Chainsaw continuous sawing!
+  const chainsawEquipped = Boolean(prog.currentAxe.isChainsaw);
+  let wantsContinuousSaw = false;
+  let sawSide = 'right';
+  let sawHitY = 1.04;
+
   if (!drawerOpen && pointerActive && !hasSwiped) {
-    if (!isLongPressing && performance.now() - startTime >= LONG_PRESS_MS) {
+    const holdDelay = chainsawEquipped ? 130 : LONG_PRESS_MS;
+    if (!isLongPressing && performance.now() - startTime >= holdDelay) {
       isLongPressing = true;
       if (axe) axe.setDragPreview(0);
     }
     if (isLongPressing) {
       const holdSide = currentX < window.innerWidth * 0.5 ? 'left' : 'right';
       const holdHitY = screenYToTrunkHitY(currentY);
-      if (gamePhase === 'chopping' && axe && !axe.isSwinging) {
-        executeChop(holdSide, holdHitY);
+      if (gamePhase === 'chopping' && activeTree && !activeTree.severed) {
+        if (chainsawEquipped) {
+          wantsContinuousSaw = true;
+          sawSide = holdSide;
+          sawHitY = holdHitY;
+        } else if (axe && !axe.isSwinging) {
+          executeChop(holdSide, holdHitY);
+        }
       } else if (gamePhase === 'watching_fall' && treeHasCrashed && fallWatchTimer > 0.5) {
         advanceToNextTree();
       }
     }
-  } else if (!drawerOpen && heldKeySide && gamePhase === 'chopping' && axe && !axe.isSwinging) {
-    const kSide =
-      heldKeySide === 'alt'
-        ? (lastAltSide = lastAltSide === 'left' ? 'right' : 'left')
-        : heldKeySide;
-    executeChop(kSide, 1.04);
+  } else if (!drawerOpen && heldKeySide && gamePhase === 'chopping' && activeTree && !activeTree.severed) {
+    if (chainsawEquipped) {
+      wantsContinuousSaw = true;
+      sawSide = heldKeySide === 'alt' ? 'right' : heldKeySide;
+      sawHitY = 1.04;
+    } else if (axe && !axe.isSwinging) {
+      const kSide =
+        heldKeySide === 'alt'
+          ? (lastAltSide = lastAltSide === 'left' ? 'right' : 'left')
+          : heldKeySide;
+      executeChop(kSide, 1.04);
+    }
+  }
+
+  if (wantsContinuousSaw && activeTree && !activeTree.severed) {
+    const heightNorm = THREE.MathUtils.clamp((sawHitY - 1.05) / 0.82, -1.0, 1.15);
+    if (!isChainsawSawingNow) {
+      isChainsawSawingNow = true;
+      sawTickTimer = 0.08; // immediate first bite!
+      audio.startChainsawLoop(activeTree.materialType);
+    }
+    if (axe) axe.setChainsawSawing(true, sawSide, heightNorm);
+    const tempoMult = 1 + prog.state.skills.tempo * 0.08;
+    const tickInterval = 0.115 / tempoMult;
+    sawTickTimer += rawDt;
+    if (sawTickTimer >= tickInterval) {
+      sawTickTimer -= tickInterval;
+      processImpact(sawSide, sawHitY, 1.0, true);
+    }
+  } else {
+    stopChainsawSawing();
   }
 
   if (bufferedChop && gamePhase === 'chopping' && axe && !axe.isSwinging) {
@@ -1084,14 +1162,22 @@ async function init() {
   assets = await loadGameAssets(renderer);
   world = new ForestWorld(scene, assets, IS_MOBILE);
   vfx = new ImpactVfx(scene, assets, IS_MOBILE);
-  axe = new FirstPersonAxe(camera, assets.axeScene);
+  axe = new FirstPersonAxe(camera, assets.axeScene, assets.barkMaterials.iron_steel);
 
-  // Optional deep-link ?biome=stone or ?biome=iron for instant exploration!
+  // Optional deep-link ?biome=stone|iron and ?try=chainsaw for instant testing!
   if (!PROMO_MODE) {
     const qBiome = (urlParams.get('biome') || '').toLowerCase();
     if (qBiome) {
       const matchIdx = BIOMES.findIndex((b) => b.id === qBiome || b.id.startsWith(qBiome));
       if (matchIdx >= 0) prog.travelToBiome(matchIdx);
+    }
+    const qTry = (urlParams.get('try') || '').toLowerCase();
+    if (qTry === 'chainsaw') {
+      const csIdx = AXE_TIERS.findIndex((t) => t.isChainsaw);
+      if (csIdx >= 0) {
+        prog.state.unlockedAxeTier = Math.max(prog.state.unlockedAxeTier, csIdx);
+        prog.state.equippedAxeTier = csIdx;
+      }
     }
     world.setBiome(prog.currentBiome, true);
     axe.applyTier(prog.currentAxe, false);
