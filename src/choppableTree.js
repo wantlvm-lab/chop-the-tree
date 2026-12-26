@@ -283,9 +283,9 @@ export const TREE_SPECIES = [
     maxR: 2.85,
     minH: 60.0,
     maxH: 66.0,
-    minChops: 120,
-    maxChops: 138,
-    woodBase: 165,
+    minChops: 620,
+    maxChops: 680,
+    woodBase: 320,
     barkKey: 'world_tree',
     woodKey: 'world_tree',
     canopyType: 'broadleaf',
@@ -611,9 +611,13 @@ export class ChoppableTree {
   getStandDistance(aspect) {
     const portraitBoost = aspect < 0.8 ? THREE.MathUtils.lerp(1.45, 1.0, (aspect - 0.42) / 0.38) : 1.0;
     if (this.species.id === 'world_tree') {
-      // Majestic distance framing BOTH sides of the 6m-wide braided trunk AND the soaring golden Erdtree canopy overhead!
-      const wtBoost = aspect < 0.8 ? THREE.MathUtils.lerp(1.36, 1.0, (aspect - 0.42) / 0.38) : 1.0;
-      return (6.2 + this.radius * 3.1) * THREE.MathUtils.clamp(wtBoost, 1.0, 1.38);
+      // Stand right up close against the colossal braided golden bark (~2.5m-3.6m in front of bark face!)
+      const frontBarkZ = this.radius * 1.4;
+      const clearance =
+        aspect < 0.8
+          ? THREE.MathUtils.lerp(3.6, 2.5, THREE.MathUtils.clamp((aspect - 0.42) / 0.38, 0, 1))
+          : 2.5;
+      return frontBarkZ + clearance;
     }
     const base = 1.95 + this.radius * 3.15;
     return base * THREE.MathUtils.clamp(portraitBoost, 1.0, 1.48);
@@ -743,7 +747,16 @@ export class ChoppableTree {
     this.weakArc.scale.set(scaleR, scaleR, 1);
 
     // Orient arc cleanly around the left (-X, front-left) or right (+X, front-right) flank
-    if (this.weakSpot.side === 'left') {
+    if (this.species.id === 'world_tree') {
+      // Keep the glowing golden Erdtree rune-knot prominently on the close front-left / front-right face!
+      if (this.weakSpot.side === 'left') {
+        this.weakArc.rotation.z = Math.PI * 0.48;
+        this.weakKnot.position.set(-rNow * 0.42, 0, rNow * 0.93);
+      } else {
+        this.weakArc.rotation.z = -Math.PI * 0.32;
+        this.weakKnot.position.set(rNow * 0.42, 0, rNow * 0.93);
+      }
+    } else if (this.weakSpot.side === 'left') {
       // Torus lies in XY before Rx(pi/2) -> after Rx(pi/2) angle 0 is +X, pi/2 is +Z, pi is -X
       this.weakArc.rotation.z = Math.PI * 0.58;
       this.weakKnot.position.set(-(rNow + 0.02), 0, rNow * 0.42);
@@ -839,11 +852,19 @@ export class ChoppableTree {
 
     const { cx, cz } = this._trunkCenterOffset(cut.y);
     const cutX = side === 'left' ? -rBand + cut.dL : rBand - cut.dR;
-    const impactLocal = new THREE.Vector3(
-      cx + THREE.MathUtils.clamp(cutX, -rBand * 0.92, rBand * 0.92),
-      cut.y + 0.02,
-      cz + Math.sqrt(Math.max(0.01, rBand * rBand - cutX * cutX * 0.55)) * 0.65
-    );
+    let impactLocal;
+    if (this.species.id === 'world_tree') {
+      // Keep golden sparks, chips & floating popups right on the close front-left / front-right bark face where the saw bites!
+      const visX = THREE.MathUtils.clamp(cutX, -rBand * 0.46, rBand * 0.46);
+      const visZ = Math.sqrt(Math.max(0.1, rBand * rBand - visX * visX * 0.45)) * 0.94;
+      impactLocal = new THREE.Vector3(cx + visX, cut.y + 0.04, cz + visZ);
+    } else {
+      impactLocal = new THREE.Vector3(
+        cx + THREE.MathUtils.clamp(cutX, -rBand * 0.92, rBand * 0.92),
+        cut.y + 0.02,
+        cz + Math.sqrt(Math.max(0.01, rBand * rBand - cutX * cutX * 0.55)) * 0.65
+      );
+    }
     const impactWorld = impactLocal.clone().applyMatrix4(this.group.matrixWorld);
 
     const bandRem = THREE.MathUtils.clamp(1 - (cut.dL + cut.dR) / maxTotalCut, 0, 1);

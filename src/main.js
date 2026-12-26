@@ -55,6 +55,10 @@ const skillListEl = document.getElementById('skill-list');
 const milestoneBanner = document.getElementById('milestone-banner');
 const milestoneKicker = document.getElementById('milestone-kicker');
 const milestoneTitle = document.getElementById('milestone-title');
+const worldTreeBar = document.getElementById('world-tree-bar');
+const worldTreeBarName = document.getElementById('world-tree-bar-name');
+const worldTreeBarPct = document.getElementById('world-tree-bar-pct');
+const worldTreeFill = document.getElementById('world-tree-fill');
 const victoryBackdrop = document.getElementById('victory-backdrop');
 const victoryKickerEl = document.getElementById('victory-kicker');
 const victoryTitleEl = document.getElementById('victory-title');
@@ -196,6 +200,21 @@ function refreshHud() {
   }
 
   if (drawerOpen) renderForgeDrawer();
+  updateWorldTreeBar();
+}
+
+function updateWorldTreeBar() {
+  if (!worldTreeBar) return;
+  const show =
+    !PROMO_MODE &&
+    !victoryOpen &&
+    Boolean(activeTree && activeTree.species.id === 'world_tree' && !activeTree.severed);
+  worldTreeBar.hidden = !show;
+  if (!show) return;
+  const pct = Math.max(1, Math.min(100, Math.ceil(activeTree.remainingRatio * 100)));
+  worldTreeBarName.textContent = prog.lang === 'zh' ? '黄金世界之树' : 'The Golden World Tree';
+  worldTreeBarPct.textContent = `${pct}%`;
+  worldTreeFill.style.width = `${(activeTree.remainingRatio * 100).toFixed(1)}%`;
 }
 
 function notifyNextAxeReady() {
@@ -617,7 +636,7 @@ function screenYToTrunkHitY(clientY) {
 
   const planeZ =
     activeTree.group.position.z +
-    activeTree.radius * (activeTree.species.id === 'world_tree' ? 0.72 : 0.35);
+    activeTree.radius * (activeTree.species.id === 'world_tree' ? 1.32 : 0.35);
   aimPlane.constant = -planeZ;
   if (aimRaycaster.ray.intersectPlane(aimPlane, aimHitPt)) {
     const maxY = Math.min(activeTree.height * 0.44, 2.08);
@@ -881,6 +900,10 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
     remainingRatio: info.remainingRatio,
   });
   vfx.spawnChopBurst(activeTree, info);
+
+  if (activeTree?.species.id === 'world_tree') {
+    updateWorldTreeBar();
+  }
 
   // Sweet-Spot Critical Cleave reward & fiery/celestial/chainsaw sparks!
   if (info.isCrit) {
@@ -1389,7 +1412,7 @@ function stepFrame(rawDt, elapsed) {
   if (activeTree) {
     const focusY =
       activeTree.species.id === 'world_tree'
-        ? 5.6
+        ? 2.25
         : 1.28 + Math.min(0.62, activeTree.radius * 0.42);
     const baseAim = computeAimAngles(
       playerPos,
@@ -1480,7 +1503,7 @@ async function init() {
     playerPos,
     activeTree.group.position.x,
     activeTree.species.id === 'world_tree'
-      ? 5.6
+      ? 2.25
       : 1.28 + Math.min(0.62, activeTree.radius * 0.42),
     activeTree.group.position.z
   );
@@ -1522,6 +1545,7 @@ async function init() {
     if (hudTop) hudTop.style.display = 'none';
     if (forgeBtn) forgeBtn.style.display = 'none';
     if (firstAxeArrow) firstAxeArrow.style.display = 'none';
+    if (worldTreeBar) worldTreeBar.style.display = 'none';
     if (victoryBackdrop) victoryBackdrop.style.display = 'none';
     if (loadingVeil) loadingVeil.remove();
 
