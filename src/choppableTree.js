@@ -458,11 +458,11 @@ export class ChoppableTree {
     // Build initial unbroken continuous trunk geometry
     this._rebuildTrunkGeometries();
 
-    // Diegetic glowing weak-spot knot/sweet-spot arc on the trunk (rewards skillful height+side aiming!)
+    // Diegetic glowing weak-spot knot/sweet-spot arc at a consistent height (alternates left <-> right!)
     this.weakSpot = {
       active: !options.disableWeakSpot,
       side: Math.random() > 0.5 ? 'left' : 'right',
-      y: THREE.MathUtils.lerp(0.76, 1.48, Math.random()),
+      y: 1.04,
     };
     this._buildWeakSpotRing();
 
@@ -642,12 +642,9 @@ export class ChoppableTree {
     }
   }
 
-  _relocateWeakSpot(prevSide, prevY) {
-    // Alternate sides & vary height pleasantly so player dances across high/mid/low cuts!
+  _relocateWeakSpot(prevSide) {
+    // Stay strictly at the exact same height and alternate left <-> right (no awkward vertical jumping!)
     this.weakSpot.side = prevSide === 'left' ? 'right' : 'left';
-    const candidates = [0.68, 1.04, 1.48].filter((y) => Math.abs(y - prevY) > 0.25);
-    const pick = candidates[Math.floor(Math.random() * candidates.length)] || 1.04;
-    this.weakSpot.y = THREE.MathUtils.clamp(pick + (Math.random() - 0.5) * 0.14, 0.54, 1.68);
     this._syncWeakSpotTransform();
   }
 
