@@ -268,12 +268,19 @@ export class ImpactVfx {
   }
 
   /**
-   * Directional burst of wood chips, bark chunks, sawdust puff, and shaken canopy leaves on every chop!
+   * Directional burst of wood chips / rock shards / iron shavings + sparks + shaken foliage!
    */
   spawnChopBurst(tree, chopInfo) {
-    const { impactWorld, blowDir, severed, radius } = chopInfo;
+    const { impactWorld, blowDir, severed, radius, materialType = 'wood' } = chopInfo;
     const sp = tree.species;
     const sizeBoost = THREE.MathUtils.clamp(radius / 0.3, 0.65, 1.75);
+
+    // Every iron chop showers welding sparks; stone chops flick sharp flint/quartz sparks!
+    if (materialType === 'iron') {
+      this.spawnCritBurst(impactWorld, blowDir, 0xffaa42, severed);
+    } else if (materialType === 'stone') {
+      this.spawnCritBurst(impactWorld, blowDir, 0xd4f4ff, severed);
+    }
 
     // Spray mostly outward from the chopped notch side (opposite blowDir / slightly forward-outward!)
     // Plus some chips carried along the axe blade exit trajectory!
@@ -307,7 +314,14 @@ export class ImpactVfx {
         (0.35 + Math.random() * 1.15) * (Math.random() < 0.72 ? 1 : -0.6) * speed * 0.6
       );
 
-      if (isLongSplinter) {
+      if (materialType === 'stone') {
+        // Chunky angular granite shards & gravel chips
+        const s = 0.026 + Math.random() * 0.036;
+        tmpScale.set(s, s * (0.75 + Math.random() * 0.8), s * (0.7 + Math.random() * 0.6));
+      } else if (materialType === 'iron') {
+        // Sharp sheared metal flakes & thin steel shavings
+        tmpScale.set(0.02 + Math.random() * 0.028, 0.05 + Math.random() * 0.06, 0.008 + Math.random() * 0.01);
+      } else if (isLongSplinter) {
         tmpScale.set(0.018 + Math.random() * 0.016, 0.13 + Math.random() * 0.14, 0.012 + Math.random() * 0.012);
       } else if (isBark) {
         tmpScale.set(0.045 + Math.random() * 0.04, 0.055 + Math.random() * 0.045, 0.012 + Math.random() * 0.012);
@@ -379,6 +393,14 @@ export class ImpactVfx {
     const tmpPos = new THREE.Vector3();
     const tmpVel = new THREE.Vector3();
 
+    const matType = tree.materialType || 'wood';
+    const cloudColor = matType === 'stone' ? 0xb4c0c4 : matType === 'iron' ? 0x70645c : 0xc9b796;
+
+    // Iron pillars scatter sparks when crashing into the earth!
+    if (matType === 'iron') {
+      this.spawnCritBurst(crashPos, fallDirXZ.x >= 0 ? 1 : -1, 0xffaa42, true);
+    }
+
     // Billowing ground dust & leaf litter clouds along the fallen trunk & crown
     const cloudCount = Math.round(11 * scale);
     for (let i = 0; i < cloudCount; i++) {
@@ -400,7 +422,7 @@ export class ImpactVfx {
         startScale: 0.75 * Math.sqrt(scale),
         endScale: (2.6 + Math.random() * 1.6) * Math.sqrt(scale),
         maxOpacity: 0.48,
-        colorHex: 0xc9b796,
+        colorHex: cloudColor,
         maxLife: 1.05 + Math.random() * 0.55,
       });
     }

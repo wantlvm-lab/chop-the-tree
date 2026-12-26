@@ -128,13 +128,14 @@ export const TREE_SPECIES = [
   {
     id: 'spirit_titan',
     tier: 'mythic',
+    materialType: 'wood',
     minR: 0.66,
     maxR: 0.78,
     minH: 18.5,
     maxH: 22.0,
     minChops: 16,
     maxChops: 20,
-    woodBase: 16,
+    woodBase: 28,
     barkKey: 'spirit',
     woodKey: 'spirit',
     canopyType: 'broadleaf',
@@ -145,33 +146,173 @@ export const TREE_SPECIES = [
     whipAmp: 0.04,
     mass: 2.65,
   },
+  // === STONE FOREST SPECIES (Petrified Granite, Basalt & Quartz — very durable!) ===
+  {
+    id: 'stone_pillar',
+    tier: 'stone',
+    materialType: 'stone',
+    minR: 0.25,
+    maxR: 0.34,
+    minH: 8.4,
+    maxH: 11.2,
+    minChops: 14,
+    maxChops: 18,
+    woodBase: 11,
+    barkKey: 'stone_granite',
+    woodKey: 'stone_granite',
+    canopyType: 'broadleaf',
+    leafColors: [0x6f847c, 0x8ea29b, 0xb2c2bc],
+    chipColor: 0xc2c8cc,
+    barkChipColor: 0x6f757a,
+    whipFreq: 6.2,
+    whipAmp: 0.022,
+    mass: 2.35,
+  },
+  {
+    id: 'basalt_monolith',
+    tier: 'stone',
+    materialType: 'stone',
+    minR: 0.36,
+    maxR: 0.48,
+    minH: 11.2,
+    maxH: 14.5,
+    minChops: 20,
+    maxChops: 26,
+    woodBase: 16,
+    barkKey: 'stone_basalt',
+    woodKey: 'stone_basalt',
+    canopyType: 'conifer',
+    leafColors: [0x4c665d, 0x678278, 0x82998e],
+    chipColor: 0x7a848a,
+    barkChipColor: 0x3b4246,
+    whipFreq: 5.8,
+    whipAmp: 0.018,
+    mass: 2.95,
+  },
+  {
+    id: 'quartz_colossus',
+    tier: 'stone_boss',
+    materialType: 'stone',
+    minR: 0.54,
+    maxR: 0.66,
+    minH: 15.6,
+    maxH: 19.0,
+    minChops: 28,
+    maxChops: 35,
+    woodBase: 26,
+    barkKey: 'stone_quartz',
+    woodKey: 'stone_quartz',
+    canopyType: 'broadleaf',
+    leafColors: [0x8cd0d6, 0xb7e4e8, 0xdcf4f7],
+    chipColor: 0xd4ecee,
+    barkChipColor: 0x8d959b,
+    whipFreq: 5.2,
+    whipAmp: 0.015,
+    mass: 3.55,
+  },
+  // === IRON FOREST SPECIES (Forged Cast-Iron, Steel & Molten-Core — ultra-tough!) ===
+  {
+    id: 'iron_sapling',
+    tier: 'iron',
+    materialType: 'iron',
+    minR: 0.26,
+    maxR: 0.36,
+    minH: 9.0,
+    maxH: 12.0,
+    minChops: 22,
+    maxChops: 28,
+    woodBase: 18,
+    barkKey: 'iron_cast',
+    woodKey: 'iron_cast',
+    canopyType: 'conifer',
+    leafColors: [0x7e8a96, 0x9aa7b3, 0xbcc7d2],
+    chipColor: 0xd9e4ee,
+    barkChipColor: 0x474f57,
+    whipFreq: 7.5,
+    whipAmp: 0.015,
+    mass: 3.1,
+  },
+  {
+    id: 'steel_spire',
+    tier: 'iron',
+    materialType: 'iron',
+    minR: 0.38,
+    maxR: 0.5,
+    minH: 12.6,
+    maxH: 16.0,
+    minChops: 32,
+    maxChops: 40,
+    woodBase: 26,
+    barkKey: 'iron_steel',
+    woodKey: 'iron_steel',
+    canopyType: 'broadleaf',
+    leafColors: [0x9eb2c4, 0xc3d4e3, 0xe0ebf5],
+    chipColor: 0xe6f1fa,
+    barkChipColor: 0x5c6873,
+    whipFreq: 7.0,
+    whipAmp: 0.013,
+    mass: 3.7,
+  },
+  {
+    id: 'iron_titan',
+    tier: 'iron_boss',
+    materialType: 'iron',
+    minR: 0.56,
+    maxR: 0.68,
+    minH: 16.4,
+    maxH: 20.0,
+    minChops: 42,
+    maxChops: 52,
+    woodBase: 40,
+    barkKey: 'iron_forge',
+    woodKey: 'iron_forge',
+    canopyType: 'conifer',
+    leafColors: [0xc47d4e, 0xe8a463, 0xffd088],
+    chipColor: 0xffb366,
+    barkChipColor: 0x3b3533,
+    whipFreq: 6.4,
+    whipAmp: 0.011,
+    mass: 4.2,
+  },
 ];
 
+const SPECIES_BY_ID = Object.fromEntries(TREE_SPECIES.map((s) => [s.id, s]));
+
 /**
- * Picks next species weighted by current biome, or spawns the Biome's Monumental Boss Titan every 5th tree!
+ * Picks next species weighted by current biome, or spawns the Biome's Monumental Boss Titan!
  */
 export function pickSpeciesForBiome(treeNumber, biome, prevId, isBoss = false) {
-  if (isBoss && biome && biome.bossSpecies) {
-    return TREE_SPECIES.find((s) => s.id === biome.bossSpecies) || TREE_SPECIES[5];
+  if (isBoss && biome && biome.bossSpecies && SPECIES_BY_ID[biome.bossSpecies]) {
+    return SPECIES_BY_ID[biome.bossSpecies];
   }
-  if (treeNumber === 0) return TREE_SPECIES[1]; // friendly young pine first
-  if (treeNumber === 1) return TREE_SPECIES[0]; // quick crisp birch second
-  if (treeNumber === 2) return TREE_SPECIES[3]; // solid woodland oak third
+  if (biome?.id === 'morning_pine') {
+    if (treeNumber === 0) return SPECIES_BY_ID.young_pine;
+    if (treeNumber === 1) return SPECIES_BY_ID.sapling_birch;
+    if (treeNumber === 2) return SPECIES_BY_ID.woodland_oak;
+  }
 
-  const weights = biome?.speciesWeights || [0.2, 0.2, 0.18, 0.18, 0.14, 0.1];
+  const pool = biome?.speciesPool || [
+    { id: 'sapling_birch', w: 0.22 },
+    { id: 'young_pine', w: 0.24 },
+    { id: 'autumn_maple', w: 0.18 },
+    { id: 'woodland_oak', w: 0.2 },
+    { id: 'tall_cedar', w: 0.16 },
+  ];
+  const totalW = pool.reduce((sum, p) => sum + p.w, 0);
+
   for (let tries = 0; tries < 6; tries++) {
-    let r = Math.random();
-    let pick = TREE_SPECIES[0];
-    for (let i = 0; i < weights.length; i++) {
-      r -= weights[i];
+    let r = Math.random() * totalW;
+    let pick = SPECIES_BY_ID[pool[0].id];
+    for (const entry of pool) {
+      r -= entry.w;
       if (r <= 0) {
-        pick = TREE_SPECIES[i];
+        pick = SPECIES_BY_ID[entry.id] || pick;
         break;
       }
     }
-    if (pick.id !== prevId) return pick;
+    if (pick && (pick.id !== prevId || pool.length <= 1)) return pick;
   }
-  return TREE_SPECIES[(treeNumber * 5) % 6];
+  return SPECIES_BY_ID[pool[treeNumber % pool.length].id] || TREE_SPECIES[0];
 }
 
 /**
@@ -213,6 +354,7 @@ export function pickNextSpecies(index, prevId) {
 export class ChoppableTree {
   constructor(species, position, assets, options = {}) {
     this.species = species;
+    this.materialType = species.materialType || 'wood'; // 'wood' | 'stone' | 'iron'
     this.assets = assets;
     this.seed = Math.random() * 1000;
     this.isBoss = Boolean(options.isBoss);
@@ -433,7 +575,15 @@ export class ChoppableTree {
   _buildWeakSpotRing() {
     this.weakSpotGroup = new THREE.Group();
     const isSpirit = this.species.id === 'spirit_titan';
-    const glowHex = isSpirit ? 0x6ef7dc : this.isBoss ? 0xffae38 : 0xffd97a;
+    const glowHex = isSpirit
+      ? 0x6ef7dc
+      : this.materialType === 'iron'
+        ? 0xff8a2b
+        : this.materialType === 'stone'
+          ? 0x7ce6f0
+          : this.isBoss
+            ? 0xffae38
+            : 0xffd97a;
 
     // Half-arc band hugging the target side (-X for left, +X for right) facing the player (+Z)
     const arcGeo = new THREE.TorusGeometry(this.radius + 0.018, 0.014, 8, 20, Math.PI * 0.85);
@@ -645,6 +795,7 @@ export class ChoppableTree {
       isCrit,
       severed: willSever,
       isBoss: this.isBoss,
+      materialType: this.materialType,
       woodReward: this.woodReward,
       remainingRatio: bandRem,
       creaking: !willSever && bandRem < 0.36,
@@ -1504,7 +1655,7 @@ export class ChoppableTree {
             this.group.position.z + this.fallDirXZ.y * impactDist
           );
           if (this.crashCallback) {
-            this.crashCallback(crashPos, this.species.mass, this.height, this.fallDirXZ);
+            this.crashCallback(crashPos, this.species.mass, this.height, this.fallDirXZ, this.materialType);
           }
         } else if (this.bounceCount < 2 && Math.abs(this.fallAngVel) > 0.22) {
           this.bounceCount += 1;

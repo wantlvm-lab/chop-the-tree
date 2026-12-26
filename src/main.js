@@ -6,7 +6,7 @@ import { ChoppableTree, TREE_SPECIES, pickSpeciesForBiome } from './choppableTre
 import { FirstPersonAxe } from './axeRig.js';
 import { ImpactVfx } from './impactVfx.js';
 import { ChopAudioEngine } from './audioEngine.js';
-import { ProgressionManager, AXE_TIERS, SKILL_DEFS } from './progression.js';
+import { ProgressionManager, AXE_TIERS, SKILL_DEFS, BIOMES, TREES_PER_BIOME } from './progression.js';
 
 const urlParams = new URLSearchParams(window.location.search);
 const PROMO_MODE = urlParams.get('promo') === '1';
@@ -42,6 +42,8 @@ const resetBtn = document.getElementById('reset-btn');
 const drawerTitleEl = document.getElementById('drawer-title');
 const drawerWoodEl = document.getElementById('drawer-wood');
 const drawerFelledEl = document.getElementById('drawer-felled');
+const biomeSectionTitleEl = document.getElementById('biome-section-title');
+const biomeListEl = document.getElementById('biome-list');
 const axeSectionTitleEl = document.getElementById('axe-section-title');
 const skillSectionTitleEl = document.getElementById('skill-section-title');
 const axeListEl = document.getElementById('axe-list');
@@ -141,13 +143,13 @@ function refreshHud() {
     ? `${prog.t('bossPrefix')} · ${activeTree.bossName ? activeTree.bossName[lang] : biome.bossName[lang]}`
     : biome.name[lang];
 
-  // Update 5-pip boss progress indicator
-  const mod = prog.state.treesFelled % 5;
+  // Update 4-pip boss progress indicator
+  const mod = prog.state.treesFelled % TREES_PER_BIOME;
   const pips = titanPipsEl.children;
   for (let i = 0; i < pips.length; i++) {
     const pip = pips[i];
     pip.classList.toggle('filled', i < mod);
-    pip.classList.toggle('active', i === 4 && mod === 4);
+    pip.classList.toggle('active', i === TREES_PER_BIOME - 1 && mod === TREES_PER_BIOME - 1);
   }
 
   const canBuy = prog.canAffordAnything();
@@ -164,10 +166,30 @@ function renderForgeDrawer() {
   drawerTitleEl.textContent = prog.t('forgeTitle');
   drawerWoodEl.textContent = `${prog.t('woodUnit')} ${prog.state.wood}`;
   drawerFelledEl.textContent = `${prog.t('treesFelled')} ${prog.state.treesFelled}`;
+  biomeSectionTitleEl.textContent = prog.t('biomesSection');
   axeSectionTitleEl.textContent = prog.t('axeSection');
   skillSectionTitleEl.textContent = prog.t('skillsSection');
   langBtn.textContent = lang === 'zh' ? 'EN' : '中文';
   resetBtn.textContent = prog.t('reset');
+
+  // 6 Biome Travel Cards (lets players explore Stone Forest & Iron Forest anytime!)
+  biomeListEl.innerHTML = '';
+  const curBiomeId = prog.currentBiome.id;
+  BIOMES.forEach((b, idx) => {
+    const isCur = b.id === curBiomeId;
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = `biome-chip${isCur ? ' active' : ''}`;
+    chip.dataset.biomeIdx = String(idx);
+    chip.innerHTML = `
+      <div class="biome-chip-top">
+        <span class="tier-swatch" style="background:${b.swatch}"></span>
+        <span class="biome-chip-name">${b.name[lang]}</span>
+      </div>
+      <div class="biome-chip-tag">${isCur ? `${prog.t('currentBiomeTag')} · ` : ''}${b.hardnessTag[lang]}</div>
+    `;
+    biomeListEl.appendChild(chip);
+  });
 
   // 5 Axe Evolution Cards
   axeListEl.innerHTML = '';
@@ -299,6 +321,13 @@ skillListEl.addEventListener('click', (e) => {
   }
 });
 
+biomeListEl.addEventListener('click', (e) => {
+  const chip = e.target.closest('[data-biome-idx]');
+  if (!chip) return;
+  const idx = Number(chip.dataset.biomeIdx);
+  travelToBiomeAndRefresh(idx);
+});
+
 // ==========================================
 // Camera Shake & Physical Feedback State
 // ==========================================
@@ -354,7 +383,7 @@ let assets = null;
 const treeQueue = [];
 const fallenTrees = [];
 let activeTree = null;
-const initialTreesFelled = prog.state.treesFelled;
+let baseTreeIndex = prog.state.treesFelled;
 let spawnedCount = 0;
 let lastSpeciesId = null;
 let nextSpawnZ = -3.4;
@@ -448,7 +477,7 @@ function updateCameraProjection() {
 window.addEventListener('resize', updateCameraProjection);
 
 function spawnNextTreeInQueue() {
-  const globalTreeIdx = PROMO_MODE ? spawnedCount : initialTreesFelled + spawnedCount;
+  const globalTreeIdx = PROMO_MODE ? spawnedCount : baseTreeIndex + spawnedCount;
   const biome = prog.getBiomeForTree(globalTreeIdx);
   const isBoss = !PROMO_MODE && prog.isBossTree(globalTreeIdx);
 
@@ -531,6 +560,61 @@ function advanceToNextTree() {
   }
 }
 
+function travelToBiomeAndRefresh(targetIdx) {
+  if (BIOMES[targetIdx]?.id === prog.currentBiome.id) {
+    closeForgeDrawer();
+    return;
+  }
+  const newBiome = prog.travelToBiome(targetIdx);
+  if (!newBiome) return;
+
+  if (activeTree) {
+    scene.remove(activeTree.group);
+    activeTree.dispose();
+    activeTree = null;
+  }
+  while (treeQueue.length > 0) {
+    const t = treeQueue.shift();
+    scene.remove(t.group);
+    t.dispose();
+  }
+  while (fallenTrees.length > 0) {
+    const t = fallenTrees.shift();
+    scene.remove(t.group);
+    t.dispose();
+  }
+
+  baseTreeIndex = prog.state.treesFelled;
+  spawnedCount = 0;
+  lastSpeciesId = null;
+  nextSpawnZ = playerPos.z - 3.4;
+
+  world.setBiome(newBiome, true);
+  for (let i = 0; i < MAX_QUEUED_TREES + 1; i++) {
+    spawnNextTreeInQueue();
+  }
+  activeTree = treeQueue.shift();
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const standDist = activeTree.getStandDistance(aspect);
+  playerPos.set(activeTree.group.position.x, 1.56, activeTree.group.position.z + standDist);
+  const aim = computeAimAngles(
+    playerPos,
+    activeTree.group.position.x,
+    1.28 + Math.min(0.28, activeTree.radius * 0.42),
+    activeTree.group.position.z
+  );
+  currentYaw = targetYaw = aim.yaw;
+  currentPitch = targetPitch = aim.pitch;
+  gamePhase = 'chopping';
+  bufferedChop = null;
+  slowMoTimer = 0;
+
+  audio.playBiomeFanfare();
+  closeForgeDrawer();
+  refreshHud();
+  showMilestoneBanner(prog.t('zoneUnlock'), newBiome.name[prog.lang], 2600);
+}
+
 function requestChop(side, hitY = 1.04) {
   if (drawerOpen) return;
   audio.unlock();
@@ -586,11 +670,11 @@ function executeChop(side, hitY = 1.04) {
     const info = activeTree.applyChop(
       impactSide,
       hitY,
-      (crashPos, mass, _height, fallDirXZ) => {
+      (crashPos, mass, _height, fallDirXZ, materialType) => {
         treeHasCrashed = true;
         fallWatchTimer = 0;
         addGroundCrashCameraImpulse(mass);
-        audio.playGroundCrash(mass);
+        audio.playGroundCrash(mass, materialType);
         recordPromoEvent('crash', { mass });
         vfx.spawnGroundCrash(activeTree, crashPos, mass, fallDirXZ);
       },
@@ -620,10 +704,16 @@ function executeChop(side, hitY = 1.04) {
       if (!PROMO_MODE) {
         const bonus = prog.critWoodBonus;
         prog.addWood(bonus);
-        spawnFloatingPop(`${prog.t('critWord')} +${bonus}`, info.impactWorld, 'crit');
+        const critLabel =
+          info.materialType === 'iron'
+            ? prog.t('ironCritWord')
+            : info.materialType === 'stone'
+              ? prog.t('stoneCritWord')
+              : prog.t('critWord');
+        spawnFloatingPop(`${critLabel} +${bonus}`, info.impactWorld, 'crit');
         refreshHud();
       }
-    } else if (currentTier.embers) {
+    } else if (currentTier.embers && info.materialType === 'wood') {
       vfx.spawnCritBurst(info.impactWorld, info.blowDir, currentTier.sparkColor, false);
     }
 
@@ -996,8 +1086,13 @@ async function init() {
   vfx = new ImpactVfx(scene, assets, IS_MOBILE);
   axe = new FirstPersonAxe(camera, assets.axeScene);
 
-  // Restore saved biome atmosphere & equipped forged axe immediately!
+  // Optional deep-link ?biome=stone or ?biome=iron for instant exploration!
   if (!PROMO_MODE) {
+    const qBiome = (urlParams.get('biome') || '').toLowerCase();
+    if (qBiome) {
+      const matchIdx = BIOMES.findIndex((b) => b.id === qBiome || b.id.startsWith(qBiome));
+      if (matchIdx >= 0) prog.travelToBiome(matchIdx);
+    }
     world.setBiome(prog.currentBiome, true);
     axe.applyTier(prog.currentAxe, false);
   }

@@ -12,11 +12,14 @@ export class ForestWorld {
     this.assets = assets;
     this.isMobile = isMobile;
     this.decorItems = [];
+    this.bgTrees = [];
     this.shafts = [];
     this.swayTrees = [];
     this.motes = null;
     this.moteData = [];
     this.targetBiome = null;
+    this.forestTheme = 'wood';
+    this.rockMat = null;
     this._sunOffset = new THREE.Vector3(16, 26, -12);
     this._tmpSunPos = new THREE.Vector3();
     this._tmpColor = new THREE.Color();
@@ -176,12 +179,13 @@ export class ForestWorld {
     const frondGeo = this.assets.foliageGeos.coniferFrond;
     const leafGeo = this.assets.foliageGeos.broadleafCluster;
 
-    const rockMat = new THREE.MeshStandardMaterial({
+    this.rockMat = new THREE.MeshStandardMaterial({
       color: 0x6f7668,
       roughness: 0.94,
-      metalness: 0.02,
+      metalness: 0.04,
       flatShading: true,
     });
+    const rockMat = this.rockMat;
 
     // Build 8 richly detailed reusable botanical forest tree prototypes (ZERO green cones or spheres!)
     const mat4 = new THREE.Matrix4();
@@ -354,7 +358,19 @@ export class ForestWorld {
       tree.position.set(x, this._groundY(x, z) - 0.14, z);
       tree.rotation.y = (i * 1.618) % (Math.PI * 2);
       this.scene.add(tree);
-      this.decorItems.push({ obj: tree, x, baseZ: z });
+      const bgEntry = {
+        obj: tree,
+        x,
+        baseZ: z,
+        barkMesh,
+        folMesh,
+        origBarkMat: proto.barkMat,
+        origFolMat: proto.folMat,
+        variant: i,
+        theme: 'wood',
+      };
+      this.decorItems.push(bgEntry);
+      this.bgTrees.push(bgEntry);
       this.swayTrees.push({ obj: tree, phase: i * 0.73, amp: 0.007 + (i % 4) * 0.0025 });
     }
 
@@ -461,14 +477,55 @@ export class ForestWorld {
     );
   }
 
+  _applyThemeToBgTree(bt, theme) {
+    if (!bt || bt.theme === theme) return;
+    bt.theme = theme;
+    const bm = this.assets.barkMaterials;
+    const fm = this.assets.foliageMaterials;
+    const v = bt.variant;
+    if (theme === 'stone') {
+      const k = v % 5 === 0 ? 'stone_quartz' : v % 2 === 0 ? 'stone_granite' : 'stone_basalt';
+      bt.barkMesh.material = bm[k];
+      bt.folMesh.material = fm[k];
+    } else if (theme === 'iron') {
+      const k = v % 5 === 0 ? 'iron_forge' : v % 2 === 0 ? 'iron_cast' : 'iron_steel';
+      bt.barkMesh.material = bm[k];
+      bt.folMesh.material = fm[k];
+    } else if (theme === 'spirit') {
+      if (v % 2 === 0) {
+        bt.barkMesh.material = bm.spirit;
+        bt.folMesh.material = fm.spirit;
+      } else {
+        bt.barkMesh.material = bt.origBarkMat;
+        bt.folMesh.material = bt.origFolMat;
+      }
+    } else {
+      bt.barkMesh.material = bt.origBarkMat;
+      bt.folMesh.material = bt.origFolMat;
+    }
+  }
+
   /**
-   * Smoothly transitions the entire sky, fog, sun angle, lighting, god rays, and firefly motes
-   * into the target biome as the player walks deeper into the wilderness!
+   * Smoothly transitions sky, fog, sun angle, lighting, god rays, boulders, and flanking forest
+   * into Wood / Stone / Iron / Spirit themes!
    */
   setBiome(biome, immediate = false) {
     this.targetBiome = biome;
+    const nextTheme = biome?.forestTheme || 'wood';
+    this.forestTheme = nextTheme;
     if (immediate && biome) {
       this._blendBiome(1.0);
+      for (const bt of this.bgTrees) {
+        this._applyThemeToBgTree(bt, nextTheme);
+      }
+    } else {
+      // Morph trees farther ahead in the mist immediately so approaching the new biome feels magical!
+      const refZ = this.skyDome ? this.skyDome.position.z : 0;
+      for (const bt of this.bgTrees) {
+        if (bt.obj.position.z < refZ - 14) {
+          this._applyThemeToBgTree(bt, nextTheme);
+        }
+      }
     }
   }
 
@@ -509,6 +566,15 @@ export class ForestWorld {
     if (this.motes) {
       this.motes.material.color.lerp(this._tmpColor.setHex(b.moteColor), k);
     }
+    if (this.rockMat) {
+      const targetMetal = b.forestTheme === 'iron' ? 0.82 : b.forestTheme === 'stone' ? 0.14 : 0.04;
+      const targetRough = b.forestTheme === 'iron' ? 0.42 : 0.9;
+      const targetRockCol =
+        b.forestTheme === 'iron' ? 0x5c646d : b.forestTheme === 'stone' ? 0x8b9599 : 0x6f7668;
+      this.rockMat.color.lerp(this._tmpColor.setHex(targetRockCol), k);
+      this.rockMat.metalness = THREE.MathUtils.lerp(this.rockMat.metalness, targetMetal, k);
+      this.rockMat.roughness = THREE.MathUtils.lerp(this.rockMat.roughness, targetRough, k);
+    }
   }
 
   update(playerZ, elapsed, dt = 0.016) {
@@ -534,6 +600,9 @@ export class ForestWorld {
     for (const item of this.decorItems) {
       if (item.obj.position.z > behindCutoff) {
         item.obj.position.z -= this.forestSpanZ;
+        if (item.barkMesh) {
+          this._applyThemeToBgTree(item, this.forestTheme);
+        }
       }
     }
 

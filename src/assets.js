@@ -24,13 +24,17 @@ export async function loadGameAssets(renderer) {
     return tex;
   };
 
-  const loadPbrSet = async (folder, rx = 1, ry = 1) => {
-    const [map, normalMap, roughnessMap] = await Promise.all([
+  const loadPbrSet = async (folder, rx = 1, ry = 1, hasMetal = false) => {
+    const loads = [
       loadTex(`./assets/textures/${folder}/diff.jpg`, true, rx, ry),
       loadTex(`./assets/textures/${folder}/nor.jpg`, false, rx, ry),
       loadTex(`./assets/textures/${folder}/rough.jpg`, false, rx, ry),
-    ]);
-    return { map, normalMap, roughnessMap };
+    ];
+    if (hasMetal) {
+      loads.push(loadTex(`./assets/textures/${folder}/metal.jpg`, false, rx, ry));
+    }
+    const [map, normalMap, roughnessMap, metalnessMap] = await Promise.all(loads);
+    return { map, normalMap, roughnessMap, metalnessMap: metalnessMap || null };
   };
 
   const loadBoughSet = async (name) => {
@@ -48,6 +52,8 @@ export async function loadGameAssets(renderer) {
     pineBark,
     platanusBark,
     cedarBark,
+    stoneRock,
+    ironMetal,
     forestFloor,
     coniferBough,
     oakBough,
@@ -60,6 +66,8 @@ export async function loadGameAssets(renderer) {
     loadPbrSet('pine_bark', 1.6, 3.2),
     loadPbrSet('bark_platanus', 1.5, 2.8),
     loadPbrSet('chinese_cedar_bark', 1.8, 3.6),
+    loadPbrSet('stone_rock', 1.8, 3.6),
+    loadPbrSet('iron_metal', 1.6, 3.2, true),
     loadPbrSet('forest_leaves_02', 14, 14),
     loadBoughSet('conifer_bough'),
     loadBoughSet('oak_bough'),
@@ -92,17 +100,32 @@ export async function loadGameAssets(renderer) {
     });
   }
 
-  // Shared PBR bark materials per species
-  const makeBarkMat = (set, tintHex, normalScale = 1.15, roughness = 0.92) =>
-    new THREE.MeshStandardMaterial({
+  // Shared PBR bark materials per species (wood + CC0 stone + CC0 forged iron)
+  const makeBarkMat = (
+    set,
+    tintHex,
+    normalScale = 1.15,
+    roughness = 0.92,
+    metalness = 0.0,
+    emissiveHex = 0x000000,
+    emissiveIntensity = 0
+  ) => {
+    const opts = {
       color: new THREE.Color(tintHex),
       map: set.map,
       normalMap: set.normalMap,
       normalScale: new THREE.Vector2(normalScale, normalScale),
       roughnessMap: set.roughnessMap,
       roughness,
-      metalness: 0.0,
-    });
+      metalness,
+      emissive: new THREE.Color(emissiveHex),
+      emissiveIntensity,
+    };
+    if (set.metalnessMap && metalness > 0) {
+      opts.metalnessMap = set.metalnessMap;
+    }
+    return new THREE.MeshStandardMaterial(opts);
+  };
 
   const barkMaterials = {
     pine: makeBarkMat(pineBark, 0xd8c9b8, 1.35, 0.94),
@@ -112,12 +135,28 @@ export async function loadGameAssets(renderer) {
     cedar: makeBarkMat(cedarBark, 0xd4a486, 1.4, 0.92),
     redwood: makeBarkMat(cedarBark, 0xb97c5b, 1.55, 0.93),
     spirit: makeBarkMat(cedarBark, 0x4b5c66, 1.65, 0.88),
+    // Stone forest trunks (CC0 Poly Haven cliff_side rock)
+    stone_granite: makeBarkMat(stoneRock, 0xd8dfe3, 1.75, 0.9, 0.05),
+    stone_basalt: makeBarkMat(stoneRock, 0x727f82, 1.9, 0.86, 0.09),
+    stone_quartz: makeBarkMat(stoneRock, 0xe8eef0, 1.65, 0.76, 0.14, 0x163842, 0.24),
+    // Iron forest trunks (CC0 Poly Haven metal_plate with real metalnessMap!)
+    iron_cast: makeBarkMat(ironMetal, 0x9aa4ae, 1.5, 0.54, 0.88),
+    iron_steel: makeBarkMat(ironMetal, 0xd4e2ee, 1.35, 0.36, 0.96),
+    iron_forge: makeBarkMat(ironMetal, 0x7c726d, 1.65, 0.44, 0.92, 0x5c1a04, 0.34),
   };
 
   // Shared uniform driving gentle GPU wind flutter across ALL leaves in the forest
   const foliageWindUniform = { value: 0 };
 
-  const makeFoliageMat = (set, tintHex, emissiveHex, roughness = 0.74) => {
+  const makeFoliageMat = (
+    set,
+    tintHex,
+    emissiveHex,
+    roughness = 0.74,
+    metalness = 0.0,
+    windScale = 1.0,
+    emissiveIntensity = 0.16
+  ) => {
     const mat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(tintHex),
       map: set.map,
@@ -126,30 +165,34 @@ export async function loadGameAssets(renderer) {
       alphaTest: 0.36,
       side: THREE.DoubleSide,
       roughness,
-      metalness: 0.0,
+      metalness,
       emissive: new THREE.Color(emissiveHex),
-      emissiveIntensity: 0.16,
+      emissiveIntensity,
     });
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uWindTime = foliageWindUniform;
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-           uniform float uWindTime;`
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-           float flutterMask = clamp(uv.y, 0.0, 1.0);
-           vec4 wPos = modelMatrix * vec4(transformed, 1.0);
-           float gust = sin(uWindTime * 2.1 + wPos.x * 0.75 + wPos.z * 0.55 + wPos.y * 0.35);
-           float ripple = cos(uWindTime * 4.3 + wPos.x * 1.9 - wPos.z * 1.4);
-           transformed.x += (gust * 0.055 + ripple * 0.018) * flutterMask;
-           transformed.y += (ripple * 0.022) * flutterMask;
-           transformed.z += (gust * 0.04) * flutterMask;`
-        );
-    };
+    if (windScale > 0.01) {
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uWindTime = foliageWindUniform;
+        shader.uniforms.uWindScale = { value: windScale };
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+             uniform float uWindTime;
+             uniform float uWindScale;`
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+             float flutterMask = clamp(uv.y, 0.0, 1.0) * uWindScale;
+             vec4 wPos = modelMatrix * vec4(transformed, 1.0);
+             float gust = sin(uWindTime * 2.1 + wPos.x * 0.75 + wPos.z * 0.55 + wPos.y * 0.35);
+             float ripple = cos(uWindTime * 4.3 + wPos.x * 1.9 - wPos.z * 1.4);
+             transformed.x += (gust * 0.055 + ripple * 0.018) * flutterMask;
+             transformed.y += (ripple * 0.022) * flutterMask;
+             transformed.z += (gust * 0.04) * flutterMask;`
+          );
+      };
+    }
     return mat;
   };
 
@@ -161,6 +204,14 @@ export async function loadGameAssets(renderer) {
     birch: makeFoliageMat(birchBough, 0xf2f7e2, 0x3f6422, 0.66),
     maple: makeFoliageMat(mapleBough, 0xffeede, 0x6b2c10, 0.68),
     spirit: makeFoliageMat(birchBough, 0x9ef7e6, 0x249e8a, 0.62),
+    // Petrified Stone & Quartz-Moss canopies (rigid mineral boughs, cool slate-jade & crystal sheen)
+    stone_granite: makeFoliageMat(oakBough, 0xa8b8b4, 0x2f3b39, 0.84, 0.12, 0.14, 0.14),
+    stone_basalt: makeFoliageMat(coniferBough, 0x7b8f8b, 0x1f2d2c, 0.82, 0.16, 0.12, 0.14),
+    stone_quartz: makeFoliageMat(birchBough, 0xc6eef2, 0x398c99, 0.54, 0.22, 0.18, 0.28),
+    // Forged Iron & Tempered Steel blade-canopies (real high metalness HDRI glints!)
+    iron_cast: makeFoliageMat(coniferBough, 0x9eb0be, 0x26323d, 0.36, 0.86, 0.16, 0.14),
+    iron_steel: makeFoliageMat(oakBough, 0xd2e2f0, 0x3a4c5e, 0.26, 0.92, 0.18, 0.16),
+    iron_forge: makeFoliageMat(coniferBough, 0xd8a884, 0x9c3d0c, 0.32, 0.84, 0.16, 0.34),
   };
 
   // Reusable 3D arched crossed-frond botanical cluster geometries (zero flat squares, zero green balls!)
@@ -221,6 +272,74 @@ export async function loadGameAssets(renderer) {
       aniso: maxAniso,
       emissiveHex: 0x1f6b5e,
       emissiveIntensity: 0.42,
+    }),
+    // Fractured mineral/crystal interior cross-sections for Stone Forest trees
+    stone_granite: createHeartwoodMaterial({
+      sapwood: '#cfd6da',
+      heartwood: '#9ea8ae',
+      ringDark: '#697278',
+      cambium: '#4b5257',
+      aniso: maxAniso,
+      roughness: 0.82,
+      metalness: 0.08,
+      style: 'stone',
+    }),
+    stone_basalt: createHeartwoodMaterial({
+      sapwood: '#7e888e',
+      heartwood: '#505960',
+      ringDark: '#2f363c',
+      cambium: '#22282d',
+      aniso: maxAniso,
+      roughness: 0.78,
+      metalness: 0.14,
+      emissiveHex: 0x262010,
+      emissiveIntensity: 0.22,
+      style: 'stone',
+    }),
+    stone_quartz: createHeartwoodMaterial({
+      sapwood: '#dff5f8',
+      heartwood: '#8fd2de',
+      ringDark: '#4f8c9c',
+      cambium: '#576870',
+      aniso: maxAniso,
+      roughness: 0.44,
+      metalness: 0.24,
+      emissiveHex: 0x1e5c6b,
+      emissiveIntensity: 0.45,
+      style: 'stone',
+    }),
+    // Gleaming freshly sheared raw steel / molten-core interiors for Iron Forest trees
+    iron_cast: createHeartwoodMaterial({
+      sapwood: '#d8e3ec',
+      heartwood: '#a8b6c4',
+      ringDark: '#5b6773',
+      cambium: '#3a4148',
+      aniso: maxAniso,
+      roughness: 0.26,
+      metalness: 0.92,
+      style: 'iron',
+    }),
+    iron_steel: createHeartwoodMaterial({
+      sapwood: '#eef5fc',
+      heartwood: '#c4d4e4',
+      ringDark: '#6f8194',
+      cambium: '#4b5661',
+      aniso: maxAniso,
+      roughness: 0.18,
+      metalness: 0.96,
+      style: 'iron',
+    }),
+    iron_forge: createHeartwoodMaterial({
+      sapwood: '#ffd49c',
+      heartwood: '#ff7d26',
+      ringDark: '#7a2c0e',
+      cambium: '#36302e',
+      aniso: maxAniso,
+      roughness: 0.24,
+      metalness: 0.84,
+      emissiveHex: 0xd94e0c,
+      emissiveIntensity: 0.85,
+      style: 'iron',
     }),
   };
 
@@ -334,8 +453,11 @@ function createHeartwoodMaterial({
   ringDark,
   cambium,
   aniso,
+  roughness = 0.78,
+  metalness = 0.0,
   emissiveHex = 0x000000,
   emissiveIntensity = 0,
+  style = 'wood',
 }) {
   const size = 512;
   const colCanvas = document.createElement('canvas');
@@ -375,16 +497,26 @@ function createHeartwoodMaterial({
       const heartMix = THREE.MathUtils.smoothstep(r, 0.25, 0.78);
       tmp.copy(cHeart).lerp(cSap, heartMix);
 
-      const ringPhase = (r * 19.5 + r * r * 6.0) * Math.PI * 2;
-      const ringWave = Math.pow(0.5 + 0.5 * Math.sin(ringPhase), 3.6);
-      tmp.lerp(cRing, ringWave * 0.44);
+      const ringPhase = (r * (style === 'stone' ? 9.5 : 19.5) + r * r * 6.0) * Math.PI * 2;
+      const ringWave =
+        style === 'stone'
+          ? Math.pow(0.5 + 0.5 * Math.sin(ringPhase + Math.sin(nx * 18) * 1.4), 2.2)
+          : Math.pow(0.5 + 0.5 * Math.sin(ringPhase), 3.6);
+      tmp.lerp(cRing, ringWave * (style === 'iron' ? 0.3 : 0.44));
 
-      const ray = Math.pow(Math.abs(Math.sin(ang * 38 + Math.sin(r * 12) * 0.6)), 10) * 0.14;
+      const ray =
+        style === 'stone'
+          ? Math.pow(Math.abs(Math.sin(nx * 24 + ny * 19 + Math.sin(r * 16))), 8) * 0.24
+          : Math.pow(Math.abs(Math.sin(ang * 38 + Math.sin(r * 12) * 0.6)), 10) * 0.14;
       const fiberNoise =
-        (Math.sin(nx * 140 + Math.sin(ny * 18) * 2.4) * 0.5 +
-          Math.cos(ny * 95 + nx * 35) * 0.5) *
-        0.045;
-      const chisel = Math.sin(ny * 28 + nx * 5) * 0.025;
+        style === 'stone'
+          ? (Math.sin(nx * 85 + ny * 62) * Math.cos(ny * 74 - nx * 48)) * 0.095
+          : style === 'iron'
+            ? Math.sin(nx * 190 + ny * 12) * 0.035
+            : (Math.sin(nx * 140 + Math.sin(ny * 18) * 2.4) * 0.5 +
+                Math.cos(ny * 95 + nx * 35) * 0.5) *
+              0.045;
+      const chisel = Math.sin(ny * 28 + nx * 5) * (style === 'iron' ? 0.042 : 0.025);
 
       tmp.offsetHSL(0, 0, fiberNoise + chisel - ray * 0.4);
 
@@ -419,9 +551,9 @@ function createHeartwoodMaterial({
   return new THREE.MeshStandardMaterial({
     map,
     bumpMap,
-    bumpScale: 0.022,
-    roughness: 0.78,
-    metalness: 0.0,
+    bumpScale: style === 'stone' ? 0.036 : style === 'iron' ? 0.016 : 0.022,
+    roughness,
+    metalness,
     side: THREE.DoubleSide,
     emissive: new THREE.Color(emissiveHex),
     emissiveIntensity,

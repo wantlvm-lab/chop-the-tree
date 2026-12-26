@@ -259,12 +259,16 @@ export class ChopAudioEngine {
   }
 
   /**
-   * Visceral multi-layer wood chop impact tuned to trunk radius & remaining wood core.
+   * Visceral multi-layer impact tuned to Wood / Petrified Stone / Forged Iron!
    * Explicitly disconnects every transient node on completion for zero mobile audio slowdown!
    */
-  playChopImpact({ side, radius, severed, creaking, remainingRatio }) {
+  playChopImpact({ side, radius, severed, creaking, remainingRatio, materialType = 'wood' }) {
     if (severed) {
       this.vibrate([48, 16, 75, 22, 36]);
+    } else if (materialType === 'iron') {
+      this.vibrate([30, 8, 42]);
+    } else if (materialType === 'stone') {
+      this.vibrate([28, 10, 34]);
     } else if (creaking) {
       this.vibrate([26, 14, 42, 18, 20]);
     } else {
@@ -275,8 +279,17 @@ export class ChopAudioEngine {
     if (!this._ensureRunning()) return;
     const t = this.ctx.currentTime + 0.003;
     const dest = this._getPanDest(side);
-
     const sizeFactor = Math.max(0.55, Math.min(2.0, radius / 0.3));
+
+    if (materialType === 'iron') {
+      this._playIronImpact(t, dest, sizeFactor, remainingRatio, creaking, severed);
+      return;
+    }
+    if (materialType === 'stone') {
+      this._playStoneImpact(t, dest, sizeFactor, remainingRatio, creaking, severed);
+      return;
+    }
+
     const baseFreq = (195 / Math.pow(sizeFactor, 0.65)) * (0.94 + Math.random() * 0.12);
     const hollowBoost = 1 + (1 - remainingRatio) * 0.18;
 
@@ -353,6 +366,179 @@ export class ChopAudioEngine {
     }
   }
 
+  /**
+   * Crisp granite pickaxe/chisel strike + scattering gravel rattle for Stone Forest trees!
+   */
+  _playStoneImpact(t, dest, sizeFactor, remainingRatio, creaking, severed) {
+    const pitchScale = (1.0 / Math.pow(sizeFactor, 0.35)) * (0.95 + Math.random() * 0.1);
+
+    // Dense mineral knock
+    const body = this.ctx.createOscillator();
+    body.type = 'triangle';
+    body.frequency.setValueAtTime(340 * pitchScale, t);
+    body.frequency.exponentialRampToValueAtTime(92 * pitchScale, t + 0.095);
+    const bg = this.ctx.createGain();
+    bg.gain.setValueAtTime(0.76, t);
+    bg.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    body.connect(bg);
+    bg.connect(dest);
+    this._autoCleanup(body, [body, bg]);
+    body.start(t);
+    body.stop(t + 0.13);
+
+    // Sharp flint-on-granite CHINK ring
+    const chink = this.ctx.createOscillator();
+    chink.type = 'sine';
+    chink.frequency.setValueAtTime((2450 + Math.random() * 420) * pitchScale, t);
+    chink.frequency.exponentialRampToValueAtTime(1650 * pitchScale, t + 0.085);
+    const chg = this.ctx.createGain();
+    chg.gain.setValueAtTime(0.26, t);
+    chg.gain.exponentialRampToValueAtTime(0.001, t + 0.095);
+    chink.connect(chg);
+    chg.connect(dest);
+    this._autoCleanup(chink, [chink, chg]);
+    chink.start(t);
+    chink.stop(t + 0.105);
+
+    // Brittle rock-crack noise burst
+    const crack = this.ctx.createBufferSource();
+    crack.buffer = this.noiseBuffer;
+    const cf = this.ctx.createBiquadFilter();
+    cf.type = 'bandpass';
+    cf.frequency.setValueAtTime(2400 * pitchScale, t);
+    cf.Q.value = 1.9;
+    const cg = this.ctx.createGain();
+    cg.gain.setValueAtTime(0.88, t);
+    cg.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+    crack.connect(cf);
+    cf.connect(cg);
+    cg.connect(dest);
+    this._autoCleanup(crack, [crack, cf, cg]);
+    crack.start(t);
+    crack.stop(t + 0.065);
+
+    // Tumbling gravel / stone-shard clatter ticks
+    for (let i = 0; i < 3; i++) {
+      const dt = 0.022 + i * 0.028 + Math.random() * 0.015;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 3100 + i * 650;
+      bp.Q.value = 3.2;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.24, t + dt);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.024);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(dest);
+      this._autoCleanup(src, [src, bp, g]);
+      src.start(t + dt);
+      src.stop(t + dt + 0.03);
+    }
+
+    if (creaking || severed) {
+      // Deep tectonic rock-fracture rumble
+      const rum = this.ctx.createBufferSource();
+      rum.buffer = this.noiseBuffer;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(severed ? 980 : 520, t + 0.02);
+      lp.frequency.exponentialRampToValueAtTime(140, t + (severed ? 0.65 : 0.28));
+      const rg = this.ctx.createGain();
+      rg.gain.setValueAtTime(severed ? 0.72 : 0.3, t + 0.02);
+      rg.gain.exponentialRampToValueAtTime(0.001, t + (severed ? 0.72 : 0.32));
+      rum.connect(lp);
+      lp.connect(rg);
+      rg.connect(this.master);
+      this._autoCleanup(rum, [rum, lp, rg]);
+      rum.start(t + 0.02);
+      rum.stop(t + (severed ? 0.75 : 0.35));
+    }
+  }
+
+  /**
+   * Resonant blacksmith anvil CLANG + metallic ring + spark hiss for Iron Forest trees!
+   */
+  _playIronImpact(t, dest, sizeFactor, remainingRatio, creaking, severed) {
+    const pitchScale = (1.0 / Math.pow(sizeFactor, 0.42)) * (0.96 + Math.random() * 0.08);
+    const ringTail = severed ? 0.62 : 0.34;
+    const hollowShift = 1 + (1 - remainingRatio) * 0.14;
+
+    // 4 inharmonic metallic partials for unmistakable steel-on-iron CLANG!
+    const partials = [
+      { f: 410, g: 0.36, d: ringTail },
+      { f: 785, g: 0.28, d: ringTail * 0.85 },
+      { f: 1410, g: 0.22, d: ringTail * 0.65 },
+      { f: 2290, g: 0.14, d: ringTail * 0.48 },
+    ];
+    for (const p of partials) {
+      const osc = this.ctx.createOscillator();
+      osc.type = p.f < 500 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(p.f * pitchScale * hollowShift, t);
+      osc.frequency.exponentialRampToValueAtTime(p.f * pitchScale * 0.96, t + p.d);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(p.g, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + p.d);
+      osc.connect(g);
+      g.connect(dest);
+      this._autoCleanup(osc, [osc, g]);
+      osc.start(t);
+      osc.stop(t + p.d + 0.02);
+    }
+
+    // Heavy low anvil punch
+    const punch = this.ctx.createOscillator();
+    punch.type = 'sine';
+    punch.frequency.setValueAtTime(165 / Math.pow(sizeFactor, 0.35), t);
+    punch.frequency.exponentialRampToValueAtTime(52, t + 0.13);
+    const pg = this.ctx.createGain();
+    pg.gain.setValueAtTime(0.55, t);
+    pg.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+    punch.connect(pg);
+    pg.connect(dest);
+    this._autoCleanup(punch, [punch, pg]);
+    punch.start(t);
+    punch.stop(t + 0.16);
+
+    // Bright steel scrape & spark sizzle transient
+    const spark = this.ctx.createBufferSource();
+    spark.buffer = this.noiseBuffer;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 3400;
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.52, t);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+    spark.connect(hp);
+    hp.connect(sg);
+    sg.connect(dest);
+    this._autoCleanup(spark, [spark, hp, sg]);
+    spark.start(t);
+    spark.stop(t + 0.095);
+
+    if (creaking || severed) {
+      // Groaning metal girder stress bend
+      const groan = this.ctx.createOscillator();
+      groan.type = 'sawtooth';
+      groan.frequency.setValueAtTime(210 * pitchScale, t + 0.03);
+      groan.frequency.exponentialRampToValueAtTime(125 * pitchScale, t + (severed ? 0.55 : 0.28));
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 820;
+      bp.Q.value = 6.5;
+      const gg = this.ctx.createGain();
+      gg.gain.setValueAtTime(severed ? 0.28 : 0.16, t + 0.03);
+      gg.gain.exponentialRampToValueAtTime(0.001, t + (severed ? 0.58 : 0.3));
+      groan.connect(bp);
+      bp.connect(gg);
+      gg.connect(this.master);
+      this._autoCleanup(groan, [groan, bp, gg]);
+      groan.start(t + 0.03);
+      groan.stop(t + (severed ? 0.6 : 0.32));
+    }
+  }
+
   _playTimberCreak(startTime, duration, sizeFactor) {
     const osc = this.ctx.createOscillator();
     osc.type = 'sawtooth';
@@ -426,15 +612,34 @@ export class ChopAudioEngine {
   }
 
   /**
-   * Heavy earth-shaking ground crash boom + branch snaps when the felled tree lands!
+   * Heavy earth-shaking ground crash boom tuned to Wood / Stone Quarry / Iron Girder!
    */
-  playGroundCrash(mass = 1.0) {
+  playGroundCrash(mass = 1.0, materialType = 'wood') {
     const heavy = mass > 1.3;
     this.vibrate(heavy ? [95, 28, 65, 24, 38] : [65, 24, 42, 20, 22]);
 
     if (!this._ensureRunning()) return;
     const t = this.ctx.currentTime + 0.003;
-    const power = Math.min(1.75, Math.max(0.65, mass * 0.85));
+    const power = Math.min(1.85, Math.max(0.65, mass * 0.85));
+
+    if (materialType === 'iron') {
+      // Colossal metallic iron pillar crash resonance!
+      const freqs = [180, 342, 615, 1080];
+      freqs.forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        osc.type = idx === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(f, t);
+        osc.frequency.exponentialRampToValueAtTime(f * 0.88, t + 0.72);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.28 - idx * 0.05, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.76);
+        osc.connect(g);
+        g.connect(this.master);
+        this._autoCleanup(osc, [osc, g]);
+        osc.start(t);
+        osc.stop(t + 0.8);
+      });
+    }
 
     const boom = this.ctx.createOscillator();
     boom.type = 'triangle';

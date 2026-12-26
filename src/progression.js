@@ -25,7 +25,10 @@ export const TEXT = {
     treesFelled: '已伐',
     axeSection: '斧头进化',
     skillsSection: '手感强化',
+    biomesSection: '林区前往（石林/铁林极耐砍）',
     owned: '当前装备',
+    currentBiomeTag: '当前',
+    travel: '前往',
     maxed: '已满级',
     upgrade: '升级',
     forge: '锻造',
@@ -33,6 +36,8 @@ export const TEXT = {
     reset: '重置进度',
     resetConfirm: '确认重置所有斧头与林区进度？',
     critWord: '暴击!',
+    stoneCritWord: '碎石暴击!',
+    ironCritWord: '破铁暴击!',
     bossPrefix: '巨木',
     zoneUnlock: '踏入新林区',
     axeUnlock: '锻造成功',
@@ -50,7 +55,10 @@ export const TEXT = {
     treesFelled: 'Felled',
     axeSection: 'Axe Evolution',
     skillsSection: 'Chopping Craft',
+    biomesSection: 'Forest Biomes (Stone & Iron = Extra Tough)',
     owned: 'Equipped',
+    currentBiomeTag: 'Here',
+    travel: 'Go',
     maxed: 'MAX',
     upgrade: 'Upgrade',
     forge: 'Forge',
@@ -58,6 +66,8 @@ export const TEXT = {
     reset: 'Reset Save',
     resetConfirm: 'Reset all unlocked axes, upgrades, and biome progress?',
     critWord: 'CRIT!',
+    stoneCritWord: 'SHATTER!',
+    ironCritWord: 'CLANG CRIT!',
     bossPrefix: 'TITAN',
     zoneUnlock: 'New Biome Reached',
     axeUnlock: 'Axe Forged',
@@ -85,9 +95,9 @@ export const AXE_TIERS = [
   {
     id: 'steel',
     name: { zh: '精钢猎斧', en: 'Forged Steel Axe' },
-    desc: { zh: '镜面冷钢利刃，切入更深更快', en: 'Mirror-honed steel, +45% bite & faster swing' },
+    desc: { zh: '镜面冷钢利刃，切入更深更快', en: 'Mirror-honed steel, 1.55× bite & faster swing' },
     cost: 8,
-    power: 1.48,
+    power: 1.55,
     speed: 1.14,
     slashColor: 0xe6f6ff,
     sparkColor: 0xd8f0ff,
@@ -96,9 +106,9 @@ export const AXE_TIERS = [
   {
     id: 'twinbit',
     name: { zh: '双刃伐木战斧', en: 'Twin-Bit Lumber Axe' },
-    desc: { zh: '经典北美双面重刃 + 缠皮长柄', en: 'Iconic double-bit steel head, 2.1× cleave' },
+    desc: { zh: '经典北美双面重刃，轻松破开磐石树干', en: 'Double-bit steel head, 2.45× cleave (great vs Stone)' },
     cost: 22,
-    power: 2.15,
+    power: 2.45,
     speed: 1.24,
     slashColor: 0xffe9b5,
     sparkColor: 0xffd780,
@@ -107,9 +117,9 @@ export const AXE_TIERS = [
   {
     id: 'sunforged',
     name: { zh: '熔金秘钢斧', en: 'Sunforged Gold Axe' },
-    desc: { zh: '黑曜锻钢嵌炽金刃纹，落斧火星迸溅', en: 'Obsidian steel & molten gold edge, fiery embers' },
+    desc: { zh: '黑曜锻钢嵌炽金刃纹，可硬撼铸铁巨林', en: 'Obsidian & molten gold, 3.85× cleave (melts Iron)' },
     cost: 52,
-    power: 3.1,
+    power: 3.85,
     speed: 1.36,
     slashColor: 0xffb84d,
     sparkColor: 0xff9933,
@@ -118,10 +128,10 @@ export const AXE_TIERS = [
   {
     id: 'celestial',
     name: { zh: '苍穹星陨巨斧', en: 'Celestial Relic Axe' },
-    desc: { zh: '翡翠星辉圣刃，专克千年神木', en: 'Luminous emerald-gold relic, 4.5× mythic cleave' },
-    cost: 110,
-    power: 4.5,
-    speed: 1.5,
+    desc: { zh: '翡翠星辉圣刃，横扫铁林与千年神木', en: 'Luminous emerald relic, 6.2× mythic cleave' },
+    cost: 115,
+    power: 6.2,
+    speed: 1.52,
     slashColor: 0x7effd4,
     sparkColor: 0x6ef7c8,
     embers: true,
@@ -156,12 +166,17 @@ export const SKILL_DEFS = [
 ];
 
 /**
- * 4 Atmospheric Forest Biomes that smoothly cross-fade as you march deeper!
+ * 6 Atmospheric Forest Biomes including Petrified Stone Forest & Forged Iron Forest!
+ * Cycles automatically every 4 trees (3 normal + 1 Titan Boss), or players can jump straight in via Forge.
  */
+export const TREES_PER_BIOME = 4;
+
 export const BIOMES = [
   {
     id: 'morning_pine',
-    minTrees: 0,
+    forestTheme: 'wood',
+    hardnessTag: { zh: '木 · 轻盈', en: 'Wood · Light' },
+    swatch: '#6ea854',
     name: { zh: '清晨松林', en: 'Morning Pinewood' },
     skyTop: 0x5a97cc,
     skyMid: 0xb6d6cc,
@@ -180,13 +195,21 @@ export const BIOMES = [
     moteColor: 0xfff3cc,
     shaftColor: 0xfff5d4,
     shaftOpacity: 0.042,
-    speciesWeights: [0.28, 0.34, 0.14, 0.18, 0.06, 0.0],
+    speciesPool: [
+      { id: 'sapling_birch', w: 0.3 },
+      { id: 'young_pine', w: 0.36 },
+      { id: 'autumn_maple', w: 0.12 },
+      { id: 'woodland_oak', w: 0.18 },
+      { id: 'tall_cedar', w: 0.04 },
+    ],
     bossSpecies: 'woodland_oak',
     bossName: { zh: '百年老橡', en: 'Century Iron-Oak' },
   },
   {
     id: 'autumn_valley',
-    minTrees: 5,
+    forestTheme: 'wood',
+    hardnessTag: { zh: '硬木 · 中等', en: 'Hardwood · Mid' },
+    swatch: '#db863b',
     name: { zh: '琥珀枫谷', en: 'Golden Autumn Valley' },
     skyTop: 0x4c78ad,
     skyMid: 0xdba97c,
@@ -205,13 +228,83 @@ export const BIOMES = [
     moteColor: 0xffd27d,
     shaftColor: 0xffd58e,
     shaftOpacity: 0.056,
-    speciesWeights: [0.14, 0.12, 0.36, 0.22, 0.14, 0.02],
+    speciesPool: [
+      { id: 'autumn_maple', w: 0.4 },
+      { id: 'woodland_oak', w: 0.24 },
+      { id: 'tall_cedar', w: 0.2 },
+      { id: 'sapling_birch', w: 0.1 },
+      { id: 'ancient_redwood', w: 0.06 },
+    ],
     bossSpecies: 'autumn_maple',
     bossName: { zh: '赤炎巨枫', en: 'Crimson Colossus' },
   },
   {
+    id: 'stone_forest',
+    forestTheme: 'stone',
+    hardnessTag: { zh: '石头 · 耐砍×3', en: 'Stone · 3× Tough' },
+    swatch: '#90aab0',
+    name: { zh: '磐石石林', en: 'Petrified Stone Forest' },
+    skyTop: 0x4f687a,
+    skyMid: 0x99aeb5,
+    skyHorizon: 0xcbd8d6,
+    fogColor: 0xaab9ba,
+    fogDensity: 0.03,
+    sunColor: 0xeef7ff,
+    sunIntensity: 2.9,
+    sunPos: [18, 25, -14],
+    hemiSky: 0xd0e8f2,
+    hemiGround: 0x5c6366,
+    hemiIntensity: 1.12,
+    fillColor: 0xbde8f5,
+    fillIntensity: 0.82,
+    envIntensity: 1.02,
+    moteColor: 0xc2f2fa,
+    shaftColor: 0xdff5ff,
+    shaftOpacity: 0.048,
+    speciesPool: [
+      { id: 'stone_pillar', w: 0.46 },
+      { id: 'basalt_monolith', w: 0.4 },
+      { id: 'quartz_colossus', w: 0.14 },
+    ],
+    bossSpecies: 'quartz_colossus',
+    bossName: { zh: '太古晶脉石巨木', en: 'Quartz Monolith Titan' },
+  },
+  {
+    id: 'iron_forest',
+    forestTheme: 'iron',
+    hardnessTag: { zh: '钢铁 · 耐砍×5', en: 'Iron · 5× Tough' },
+    swatch: '#c4834b',
+    name: { zh: '铸铁巨林', en: 'Forged Iron Forest' },
+    skyTop: 0x262936,
+    skyMid: 0x694d42,
+    skyHorizon: 0xb8764b,
+    fogColor: 0x5c4a44,
+    fogDensity: 0.03,
+    sunColor: 0xffb778,
+    sunIntensity: 3.25,
+    sunPos: [-20, 18, -14],
+    hemiSky: 0xcad6e8,
+    hemiGround: 0x4d3a30,
+    hemiIntensity: 1.15,
+    fillColor: 0xffba82,
+    fillIntensity: 0.92,
+    envIntensity: 1.38,
+    moteColor: 0xff9d42,
+    shaftColor: 0xffb36b,
+    shaftOpacity: 0.058,
+    speciesPool: [
+      { id: 'iron_sapling', w: 0.46 },
+      { id: 'steel_spire', w: 0.4 },
+      { id: 'iron_titan', w: 0.14 },
+    ],
+    bossSpecies: 'iron_titan',
+    bossName: { zh: '熔心黑铁巨木', en: 'Molten Iron Titan' },
+  },
+  {
     id: 'twilight_redwood',
-    minTrees: 10,
+    forestTheme: 'wood',
+    hardnessTag: { zh: '巨木 · 极厚', en: 'Giant · Thick' },
+    swatch: '#a65c52',
     name: { zh: '暮色巨杉林', en: 'Twilight Redwood Grove' },
     skyTop: 0x2c3663,
     skyMid: 0x8e5d7a,
@@ -230,13 +323,20 @@ export const BIOMES = [
     moteColor: 0xffc56e,
     shaftColor: 0xffa878,
     shaftOpacity: 0.052,
-    speciesWeights: [0.06, 0.1, 0.16, 0.18, 0.32, 0.18],
+    speciesPool: [
+      { id: 'tall_cedar', w: 0.36 },
+      { id: 'ancient_redwood', w: 0.42 },
+      { id: 'woodland_oak', w: 0.12 },
+      { id: 'autumn_maple', w: 0.1 },
+    ],
     bossSpecies: 'ancient_redwood',
     bossName: { zh: '千年红杉王', en: 'Millennium Redwood' },
   },
   {
     id: 'moonlit_spirit',
-    minTrees: 15,
+    forestTheme: 'spirit',
+    hardnessTag: { zh: '神木 · 巅峰', en: 'Mythic · Peak' },
+    swatch: '#52e0c4',
     name: { zh: '月影圣木林', en: 'Moonlit Spirit Woods' },
     skyTop: 0x0b162b,
     skyMid: 0x1a384c,
@@ -251,11 +351,16 @@ export const BIOMES = [
     hemiIntensity: 0.92,
     fillColor: 0x8ef2d8,
     fillIntensity: 0.68,
-    envIntensity: 0.66,
+    envIntensity: 0.72,
     moteColor: 0x7effdc,
     shaftColor: 0x8ae8ff,
     shaftOpacity: 0.048,
-    speciesWeights: [0.1, 0.1, 0.12, 0.16, 0.26, 0.26],
+    speciesPool: [
+      { id: 'spirit_titan', w: 0.35 },
+      { id: 'quartz_colossus', w: 0.25 },
+      { id: 'steel_spire', w: 0.22 },
+      { id: 'ancient_redwood', w: 0.18 },
+    ],
     bossSpecies: 'spirit_titan',
     bossName: { zh: '月髓圣木', en: 'Spirit Heartwood Titan' },
   },
@@ -271,6 +376,7 @@ export class ProgressionManager {
     return {
       wood: 0,
       treesFelled: 0,
+      biomeOffset: 0,
       unlockedAxeTier: 0, // highest forged axe index (0..4)
       equippedAxeTier: 0,
       skills: {
@@ -289,6 +395,7 @@ export class ProgressionManager {
       return {
         wood: Math.max(0, Number(p.wood) || 0),
         treesFelled: Math.max(0, Number(p.treesFelled) || 0),
+        biomeOffset: ((Number(p.biomeOffset) || 0) % BIOMES.length + BIOMES.length) % BIOMES.length,
         unlockedAxeTier: Math.min(AXE_TIERS.length - 1, Math.max(0, Number(p.unlockedAxeTier) || 0)),
         equippedAxeTier: Math.min(AXE_TIERS.length - 1, Math.max(0, Number(p.equippedAxeTier) || 0)),
         skills: {
@@ -359,10 +466,11 @@ export class ProgressionManager {
   }
 
   /**
-   * Current biome smoothly cycles every 5 trees (0-4 Pine -> 5-9 Autumn -> 10-14 Twilight -> 15-19 Moonlit -> repeats with higher loop tier!)
+   * Current biome smoothly cycles every TREES_PER_BIOME (4) trees, offsettable by Biome Travel!
    */
   getBiomeIndexForTree(treeNumber) {
-    return Math.floor(treeNumber / 5) % BIOMES.length;
+    const base = Math.floor(treeNumber / TREES_PER_BIOME);
+    return ((base + this.state.biomeOffset) % BIOMES.length + BIOMES.length) % BIOMES.length;
   }
 
   getBiomeForTree(treeNumber) {
@@ -374,23 +482,35 @@ export class ProgressionManager {
   }
 
   /**
-   * Every 5th tree (index 4, 9, 14, 19...) is a Monumental Titan Boss Tree!
+   * Jumps the player cleanly to any Biome (e.g. Stone Forest or Iron Forest!) while keeping
+   * natural forward progression active after completing it.
    */
-  isBossTree(treeNumber) {
-    return treeNumber > 0 && (treeNumber + 1) % 5 === 0;
+  travelToBiome(targetIdx) {
+    if (targetIdx < 0 || targetIdx >= BIOMES.length) return null;
+    const base = Math.floor(this.state.treesFelled / TREES_PER_BIOME);
+    this.state.biomeOffset = ((targetIdx - base) % BIOMES.length + BIOMES.length) % BIOMES.length;
+    this.save();
+    return BIOMES[targetIdx];
   }
 
   /**
-   * Difficulty scale climbs smoothly so upgrading your axe & hitting crits feels AWESOME!
+   * Every 4th tree (index 3, 7, 11, 15...) is a Monumental Titan Boss Tree!
+   */
+  isBossTree(treeNumber) {
+    return (treeNumber + 1) % TREES_PER_BIOME === 0;
+  }
+
+  /**
+   * Gentle depth multiplier — Stone & Iron trees ALREADY have huge base durability (14–52 chops!),
+   * so depth scaling stays fair while rewarding axe upgrades!
    */
   getToughnessMultiplier(treeNumber) {
-    // Gentle progression curve: starts at 1.0, reaches ~3.8 by tree 20 so higher axes feel super rewarding
-    return 1.0 + treeNumber * 0.13 + Math.floor(treeNumber / 5) * 0.22;
+    return 1.0 + treeNumber * 0.08 + Math.floor(treeNumber / TREES_PER_BIOME) * 0.14;
   }
 
   treesUntilNextBoss() {
-    const mod = this.state.treesFelled % 5;
-    return 4 - mod; // 0 means current active tree IS the boss!
+    const mod = this.state.treesFelled % TREES_PER_BIOME;
+    return TREES_PER_BIOME - 1 - mod;
   }
 
   addWood(amount) {
