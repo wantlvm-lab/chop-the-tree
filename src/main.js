@@ -1543,8 +1543,13 @@ function animate() {
 // Bootstrap & Asset Init
 // ==========================================
 async function init() {
-  assets = await loadGameAssets(renderer, (env) => {
-    scene.environment = env;
+  assets = await loadGameAssets(renderer, {
+    onHdriReady: (env) => {
+      scene.environment = env;
+    },
+    onAxeReady: (axeScene) => {
+      if (axe) axe.setBaseModel(axeScene);
+    },
   });
   world = new ForestWorld(scene, assets, IS_MOBILE);
   vfx = new ImpactVfx(scene, assets, IS_MOBILE);

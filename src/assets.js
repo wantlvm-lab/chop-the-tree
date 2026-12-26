@@ -8,7 +8,9 @@ import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
  * photographic/botanical 1024px alpha-cutout leaf & pine-needle bough PBR sets,
  * and synthesizes concentric heartwood ring textures.
  */
-export async function loadGameAssets(renderer, onHdriReady = null) {
+export async function loadGameAssets(renderer, callbacks = null) {
+  const onHdriReady = typeof callbacks === 'function' ? callbacks : callbacks?.onHdriReady || null;
+  const onAxeReady = typeof callbacks === 'object' && callbacks ? callbacks.onAxeReady || null : null;
   const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
   const texLoader = new THREE.TextureLoader();
   const gltfLoader = new GLTFLoader();
@@ -17,6 +19,25 @@ export async function loadGameAssets(renderer, onHdriReady = null) {
   const pendingPromises = [];
   const withTimeout = (promise, ms) =>
     Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(null), ms))]);
+
+  // Prioritize the lightweight hero CC0 axe model FIRST (with 1 automatic retry) before firing 26 texture fetches!
+  let axeSceneResolved = null;
+  const loadAxeUrl = './assets/models/wooden_axe_02/wooden_axe_02.gltf';
+  const axePromise = gltfLoader
+    .loadAsync(loadAxeUrl)
+    .catch(() => gltfLoader.loadAsync(loadAxeUrl))
+    .then((gltf) => {
+      if (gltf && gltf.scene) {
+        axeSceneResolved = gltf.scene;
+        if (typeof onAxeReady === 'function') onAxeReady(gltf.scene);
+      }
+      return gltf;
+    })
+    .catch(() => null);
+
+  const fernPromise = gltfLoader
+    .loadAsync('./assets/models/fern_02/fern_02.gltf')
+    .catch(() => null);
 
   const loadTex = (url, isColor, repeatX = 1, repeatY = 1, clamp = false) => {
     const clones = [];
@@ -108,13 +129,14 @@ export async function loadGameAssets(renderer, onHdriReady = null) {
     })
     .catch(() => null);
 
-  // Wait for small GLTF models + textures with a hard 4s ceiling so slow/flaky networks NEVER freeze on loading!
+  // Give hero axe model generous 7s priority wait (+ hot-swap callback if even slower!); cap other textures at 4.5s
   const [axeGltf, fernGltf] = await Promise.all([
-    withTimeout(gltfLoader.loadAsync('./assets/models/wooden_axe_02/wooden_axe_02.gltf').catch(() => null), 4500),
-    withTimeout(gltfLoader.loadAsync('./assets/models/fern_02/fern_02.gltf').catch(() => null), 4000),
-    withTimeout(Promise.all(pendingPromises), 4000),
+    withTimeout(axePromise, 7000),
+    withTimeout(fernPromise, 5000),
+    withTimeout(Promise.all(pendingPromises), 4500),
     withTimeout(hdriPromise, 1200),
   ]);
+  const axeSceneFinal = axeGltf ? axeGltf.scene : axeSceneResolved;
 
   // Extract individual fern clumps normalized to local origin
   const fernPrototypes = [];
@@ -401,7 +423,7 @@ export async function loadGameAssets(renderer, onHdriReady = null) {
 
   return {
     hdri,
-    axeScene: axeGltf ? axeGltf.scene : null,
+    axeScene: axeSceneFinal,
     fernPrototypes,
     forestFloor,
     barkMaterials,

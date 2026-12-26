@@ -16,29 +16,12 @@ export class FirstPersonAxe {
     this.root.add(this.axeHolder);
 
     this.baseMeshes = [];
+    this.baseModelGroup = null;
+    this._lastTierObj = null;
     this.tierOrnaments = new THREE.Group();
     this.axeHolder.add(this.tierOrnaments);
 
-    if (axeScene) {
-      const model = axeScene.clone(true);
-      model.position.set(0, 0.25, 0);
-      model.scale.setScalar(1.06);
-      model.traverse((obj) => {
-        if (obj.isMesh) {
-          obj.castShadow = false;
-          obj.receiveShadow = true;
-          if (obj.material) {
-            // Clone material so tier visual upgrades never mutate shared source
-            obj.material = obj.material.clone();
-            obj.material.envMapIntensity = 1.25;
-          }
-          this.baseMeshes.push(obj);
-        }
-      });
-      this.axeHolder.add(model);
-    } else {
-      this.axeHolder.add(this._buildFallbackAxe());
-    }
+    this.setBaseModel(axeScene);
 
     // Build reusable forged 3D attachments for evolved axe tiers (hidden until unlocked!)
     this._buildTierAttachments();
@@ -467,9 +450,56 @@ export class FirstPersonAxe {
   }
 
   /**
+   * Mounts or hot-swaps the full sculpted CC0 Poly Haven `wooden_axe_02` model
+   * (so slow networks NEVER get stuck with the boxy fallback axe!).
+   */
+  setBaseModel(axeScene) {
+    if (this.baseModelGroup) {
+      this.axeHolder.remove(this.baseModelGroup);
+      this.baseModelGroup.traverse((obj) => {
+        if (obj.isMesh) {
+          if (obj.geometry && this._isFallbackModel) obj.geometry.dispose();
+          if (obj.material) {
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            for (const m of mats) m.dispose();
+          }
+        }
+      });
+      this.baseModelGroup = null;
+      this.baseMeshes.length = 0;
+    }
+
+    if (axeScene) {
+      const model = axeScene.clone(true);
+      model.position.set(0, 0.25, 0);
+      model.scale.setScalar(1.06);
+      model.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = false;
+          obj.receiveShadow = true;
+          if (obj.material) {
+            obj.material = obj.material.clone();
+            obj.material.envMapIntensity = 1.25;
+          }
+          this.baseMeshes.push(obj);
+        }
+      });
+      this._isFallbackModel = false;
+      this.baseModelGroup = model;
+      this.axeHolder.add(model);
+      if (this._lastTierObj) this.applyTier(this._lastTierObj, false);
+    } else {
+      this._isFallbackModel = true;
+      this.baseModelGroup = this._buildFallbackAxe();
+      this.axeHolder.add(this.baseModelGroup);
+    }
+  }
+
+  /**
    * Switches the visible 3D tool (Evolving Axes OR Heavy Timber Chainsaw) & trail color!
    */
   applyTier(tier, celebrate = false) {
+    this._lastTierObj = tier;
     this.currentTierId = tier.id;
     this.isChainsaw = Boolean(tier.isChainsaw);
     this.slashMat.color.setHex(tier.slashColor);
