@@ -611,12 +611,12 @@ export class ChoppableTree {
   getStandDistance(aspect) {
     const portraitBoost = aspect < 0.8 ? THREE.MathUtils.lerp(1.45, 1.0, (aspect - 0.42) / 0.38) : 1.0;
     if (this.species.id === 'world_tree') {
-      // Stand right up close against the colossal braided golden bark (~2.5m-3.6m in front of bark face!)
+      // Close, immersive distance (~3.6m desktop / ~4.9m mobile portrait in front of bark face!)
       const frontBarkZ = this.radius * 1.4;
       const clearance =
         aspect < 0.8
-          ? THREE.MathUtils.lerp(3.6, 2.5, THREE.MathUtils.clamp((aspect - 0.42) / 0.38, 0, 1))
-          : 2.5;
+          ? THREE.MathUtils.lerp(4.9, 3.6, THREE.MathUtils.clamp((aspect - 0.42) / 0.38, 0, 1))
+          : 3.6;
       return frontBarkZ + clearance;
     }
     const base = 1.95 + this.radius * 3.15;

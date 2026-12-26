@@ -1412,7 +1412,7 @@ function stepFrame(rawDt, elapsed) {
   if (activeTree) {
     const focusY =
       activeTree.species.id === 'world_tree'
-        ? 2.25
+        ? 2.65
         : 1.28 + Math.min(0.62, activeTree.radius * 0.42);
     const baseAim = computeAimAngles(
       playerPos,
@@ -1503,7 +1503,7 @@ async function init() {
     playerPos,
     activeTree.group.position.x,
     activeTree.species.id === 'world_tree'
-      ? 2.25
+      ? 2.65
       : 1.28 + Math.min(0.62, activeTree.radius * 0.42),
     activeTree.group.position.z
   );
