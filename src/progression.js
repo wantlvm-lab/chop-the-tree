@@ -33,8 +33,8 @@ export const TEXT = {
     firstAxeArrow: '木头够了！点这里买新斧头解锁新区域',
     readyForgeKicker: '木头够了 · 可锻造新斧头',
     readyForgeSub: (axeName, biomeName) => `购买【${axeName}】解锁 ${biomeName}`,
-    unlockComboKicker: '锻造成功 · 解锁新难度区域',
-    unlockComboTitle: (biomeName) => `踏入 ${biomeName}`,
+    unlockComboKicker: '锻造成功 · 新区域已解锁',
+    unlockComboTitle: (biomeName) => `砍完这棵将步入 ${biomeName}`,
     bossNeedAxeKicker: '需要更强的斧头',
     bossNeedAxeTitle: (axeName, biomeName) => `购买【${axeName}】解锁 ${biomeName}`,
     maxed: '已满级',
@@ -72,7 +72,7 @@ export const TEXT = {
     readyForgeKicker: 'New Axe Ready!',
     readyForgeSub: (axeName, biomeName) => `Forge ${axeName} → Unlock ${biomeName}`,
     unlockComboKicker: 'Axe Forged · New Region Unlocked',
-    unlockComboTitle: (biomeName) => `Entering ${biomeName}`,
+    unlockComboTitle: (biomeName) => `Next tree enters ${biomeName}`,
     bossNeedAxeKicker: 'Unlock Next Difficulty',
     bossNeedAxeTitle: (axeName, biomeName) => `Buy ${axeName} for ${biomeName}`,
     maxed: 'MAX',
@@ -408,6 +408,7 @@ export class ProgressionManager {
       treesFelled: 0,
       biomeAnchorTree: 0,
       biomeAnchorIdx: 0,
+      prevBiomeIdx: 0,
       unlockedAxeTier: 0, // highest forged tool index (0..5); strictly gates Biome 0..5!
       equippedAxeTier: 0,
       skills: {
@@ -430,14 +431,19 @@ export class ProgressionManager {
         : Number.isFinite(Number(p.currentBiomeIdx))
           ? Number(p.currentBiomeIdx)
           : 0;
+      const clampedIdx = Math.min(unlockedAxeTier, Math.max(0, savedIdx));
+      const savedPrevIdx = Number.isFinite(Number(p.prevBiomeIdx))
+        ? Math.min(unlockedAxeTier, Math.max(0, Number(p.prevBiomeIdx)))
+        : clampedIdx;
       const savedAnchorTree = Number.isFinite(Number(p.biomeAnchorTree))
-        ? Math.min(treesFelled, Math.max(0, Number(p.biomeAnchorTree)))
+        ? Math.min(treesFelled + 1, Math.max(0, Number(p.biomeAnchorTree)))
         : treesFelled - (treesFelled % TREES_PER_BIOME);
       return {
         wood: Math.max(0, Number(p.wood) || 0),
         treesFelled,
         biomeAnchorTree: savedAnchorTree,
-        biomeAnchorIdx: Math.min(unlockedAxeTier, Math.max(0, savedIdx)),
+        biomeAnchorIdx: clampedIdx,
+        prevBiomeIdx: savedPrevIdx,
         unlockedAxeTier,
         equippedAxeTier: Math.min(unlockedAxeTier, Math.max(0, Number(p.equippedAxeTier) || 0)),
         skills: {
@@ -520,7 +526,10 @@ export class ProgressionManager {
   }
 
   getBiomeIndexForTree(treeNumber) {
-    const rel = Math.max(0, treeNumber - this.state.biomeAnchorTree);
+    if (treeNumber < this.state.biomeAnchorTree) {
+      return Math.min(this.unlockedBiomeCount - 1, Math.max(0, this.state.prevBiomeIdx));
+    }
+    const rel = treeNumber - this.state.biomeAnchorTree;
     const steps = Math.floor(rel / TREES_PER_BIOME);
     const count = this.unlockedBiomeCount;
     return (this.state.biomeAnchorIdx + steps) % count;
@@ -535,7 +544,10 @@ export class ProgressionManager {
   }
 
   get stretchProgress() {
-    return Math.max(0, this.state.treesFelled - this.state.biomeAnchorTree) % TREES_PER_BIOME;
+    if (this.state.treesFelled < this.state.biomeAnchorTree) {
+      return TREES_PER_BIOME - 1;
+    }
+    return (this.state.treesFelled - this.state.biomeAnchorTree) % TREES_PER_BIOME;
   }
 
   get nextAxeToBuy() {
@@ -562,15 +574,18 @@ export class ProgressionManager {
   }
 
   /**
-   * Travels to an UNLOCKED biome for a fresh 5-tree stretch (then continues auto-switching!).
+   * Schedules a smooth transition to an UNLOCKED biome starting at `startAtTree`
+   * (either immediately on init/load, or seamlessly on the next tree along the trail!).
    */
-  travelToBiome(targetIdx, forceUnlock = false) {
+  travelToBiome(targetIdx, forceUnlock = false, startAtTree = this.state.treesFelled) {
     if (targetIdx < 0 || targetIdx >= BIOMES.length) return null;
     if (!forceUnlock && !this.isBiomeUnlocked(targetIdx)) return null;
+    const curIdx = this.getBiomeIndexForTree(this.state.treesFelled);
     if (forceUnlock) {
       this.state.unlockedAxeTier = Math.max(this.state.unlockedAxeTier, targetIdx);
     }
-    this.state.biomeAnchorTree = this.state.treesFelled;
+    this.state.prevBiomeIdx = curIdx;
+    this.state.biomeAnchorTree = Math.max(this.state.treesFelled, startAtTree);
     this.state.biomeAnchorIdx = targetIdx;
     this.save();
     return BIOMES[targetIdx];
@@ -580,7 +595,8 @@ export class ProgressionManager {
    * Every 5th tree of a biome stretch is that biome's Monumental Titan Boss Tree!
    */
   isBossTree(treeNumber) {
-    const rel = Math.max(0, treeNumber - this.state.biomeAnchorTree);
+    if (treeNumber < this.state.biomeAnchorTree) return false;
+    const rel = treeNumber - this.state.biomeAnchorTree;
     return (rel + 1) % TREES_PER_BIOME === 0;
   }
 
@@ -634,7 +650,7 @@ export class ProgressionManager {
     return false;
   }
 
-  buyOrEquipAxe(tierIdx) {
+  buyOrEquipAxe(tierIdx, nextTreeStart = this.state.treesFelled + 1) {
     if (tierIdx < 0 || tierIdx >= AXE_TIERS.length) return false;
     if (tierIdx <= this.state.unlockedAxeTier) {
       this.state.equippedAxeTier = tierIdx;
@@ -644,13 +660,15 @@ export class ProgressionManager {
     if (tierIdx !== this.state.unlockedAxeTier + 1) return false;
     const cost = AXE_TIERS[tierIdx].cost;
     if (this.state.wood < cost) return false;
+    const curIdx = this.getBiomeIndexForTree(this.state.treesFelled);
     this.state.wood -= cost;
     this.state.unlockedAxeTier = tierIdx;
     this.state.equippedAxeTier = tierIdx;
-    // Buying the next axe UNLOCKS the new difficulty region & starts a fresh 5-tree stretch there!
+    // Buying the next axe UNLOCKS the new difficulty region & queues it smoothly for the very next tree!
     const unlockedBiomeIdx = tierIdx < BIOMES.length ? tierIdx : null;
     if (unlockedBiomeIdx !== null) {
-      this.state.biomeAnchorTree = this.state.treesFelled;
+      this.state.prevBiomeIdx = curIdx;
+      this.state.biomeAnchorTree = Math.max(this.state.treesFelled, nextTreeStart);
       this.state.biomeAnchorIdx = unlockedBiomeIdx;
     }
     this.save();

@@ -349,7 +349,8 @@ axeListEl.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-axe]');
   if (!btn || btn.disabled) return;
   const idx = Number(btn.dataset.axe);
-  const res = prog.buyOrEquipAxe(idx);
+  const nextTreeStart = activeTree && !activeTree.severed ? prog.state.treesFelled + 1 : prog.state.treesFelled;
+  const res = prog.buyOrEquipAxe(idx, nextTreeStart);
   if (res) {
     const tier = prog.currentAxe;
     stopChainsawSawing();
@@ -360,16 +361,15 @@ axeListEl.addEventListener('click', (e) => {
       audio.playForgeUnlock(res.status === 'forged');
     }
     if (res.status === 'forged' && res.unlockedBiomeIdx !== null) {
-      // Buying the next axe immediately unlocks & enters the new higher-difficulty region!
+      // Smooth natural transition: keep current standing tree, gently blend sky/mist & queue new biome trees ahead!
       const unlockedBiome = BIOMES[res.unlockedBiomeIdx];
-      enterBiomeScene(unlockedBiome, true);
-      audio.playBiomeFanfare();
+      queueSmoothBiomeAhead(unlockedBiome, nextTreeStart);
       closeForgeDrawer();
       refreshHud();
       showMilestoneBanner(
         prog.t('unlockComboKicker'),
         prog.t('unlockComboTitle')(unlockedBiome.name[prog.lang]),
-        3000
+        2800
       );
     } else {
       refreshHud();
@@ -649,49 +649,36 @@ function advanceToNextTree() {
   }
 }
 
-function enterBiomeScene(newBiome, immediate = true) {
+/**
+ * Smoothly prepares the newly unlocked / selected biome right ahead on the trail:
+ * - Leaves the current `activeTree` untouched (ZERO jarring teleport or scene pop!)
+ * - Replaces only distant queued trees ahead with the new biome's pure species
+ * - Starts gently cross-fading distant sky, lighting, and mist trees toward the new biome!
+ */
+function queueSmoothBiomeAhead(newBiome, nextTreeStart) {
   if (!newBiome) return;
 
-  if (activeTree) {
-    scene.remove(activeTree.group);
-    activeTree.dispose();
-    activeTree = null;
-  }
   while (treeQueue.length > 0) {
     const t = treeQueue.shift();
     scene.remove(t.group);
     t.dispose();
   }
-  while (fallenTrees.length > 0) {
-    const t = fallenTrees.shift();
-    scene.remove(t.group);
-    t.dispose();
-  }
 
-  baseTreeIndex = prog.state.treesFelled;
+  baseTreeIndex = nextTreeStart;
   spawnedCount = 0;
   lastSpeciesId = null;
-  nextSpawnZ = playerPos.z - 3.4;
+  if (activeTree) {
+    nextSpawnZ = activeTree.group.position.z - (8.4 + activeTree.species.maxR * 4.5 + 1.2);
+  } else {
+    nextSpawnZ = playerPos.z - 3.4;
+  }
 
-  world.setBiome(newBiome, immediate);
-  for (let i = 0; i < MAX_QUEUED_TREES + 1; i++) {
+  for (let i = 0; i < MAX_QUEUED_TREES; i++) {
     spawnNextTreeInQueue();
   }
-  activeTree = treeQueue.shift();
-  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-  const standDist = activeTree.getStandDistance(aspect);
-  playerPos.set(activeTree.group.position.x, 1.56, activeTree.group.position.z + standDist);
-  const aim = computeAimAngles(
-    playerPos,
-    activeTree.group.position.x,
-    1.28 + Math.min(0.28, activeTree.radius * 0.42),
-    activeTree.group.position.z
-  );
-  currentYaw = targetYaw = aim.yaw;
-  currentPitch = targetPitch = aim.pitch;
-  gamePhase = 'chopping';
-  bufferedChop = null;
-  slowMoTimer = 0;
+
+  // Smooth non-immediate atmospheric cross-fade (sky, fog, light, distant background trees blend gradually!)
+  world.setBiome(newBiome, false);
 }
 
 function travelToBiomeAndRefresh(targetIdx) {
@@ -700,14 +687,15 @@ function travelToBiomeAndRefresh(targetIdx) {
     closeForgeDrawer();
     return;
   }
-  const newBiome = prog.travelToBiome(targetIdx);
+  const nextTreeStart = activeTree && !activeTree.severed ? prog.state.treesFelled + 1 : prog.state.treesFelled;
+  const newBiome = prog.travelToBiome(targetIdx, false, nextTreeStart);
   if (!newBiome) return;
 
-  enterBiomeScene(newBiome, true);
+  queueSmoothBiomeAhead(newBiome, nextTreeStart);
   audio.playBiomeFanfare();
   closeForgeDrawer();
   refreshHud();
-  showMilestoneBanner(prog.t('zoneUnlock'), newBiome.name[prog.lang], 2600);
+  showMilestoneBanner(prog.t('zoneUnlock'), prog.t('unlockComboTitle')(newBiome.name[prog.lang]), 2600);
 }
 
 function requestChop(side, hitY = 1.04) {
