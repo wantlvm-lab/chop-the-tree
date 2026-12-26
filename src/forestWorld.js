@@ -41,8 +41,8 @@ export class ForestWorld {
       this.scene.environmentRotation.y = 0.65;
     }
 
-    // Warm golden-morning woodland sky dome
-    const skyGeo = new THREE.SphereGeometry(140, 24, 16);
+    // Golden-twilight sky dome (expanded radius so 76m Erdtree never clips!)
+    const skyGeo = new THREE.SphereGeometry(260, 24, 16);
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -489,13 +489,9 @@ export class ForestWorld {
       bt.barkMesh.material = bm[k];
       bt.folMesh.material = fm[k];
     } else if (theme === 'world_tree') {
-      if (v % 3 !== 0) {
-        bt.barkMesh.material = bm.world_tree;
-        bt.folMesh.material = fm.world_tree;
-      } else {
-        bt.barkMesh.material = bm.spirit;
-        bt.folMesh.material = fm.world_tree;
-      }
+      // Sacred twilight woods flanking the clearing while the ONE Golden Erdtree towers alone in center!
+      bt.barkMesh.material = v % 3 === 0 ? bm.world_tree : bm.redwood;
+      bt.folMesh.material = v % 2 === 0 ? fm.world_tree : fm.maple;
     } else if (theme === 'spirit') {
       if (v % 2 === 0) {
         bt.barkMesh.material = bm.spirit;

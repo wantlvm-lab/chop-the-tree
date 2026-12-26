@@ -274,27 +274,27 @@ export const TREE_SPECIES = [
     whipAmp: 0.011,
     mass: 4.2,
   },
-  // === FINAL STAGE: THE COLOSSAL WORLD TREE (超大的世界之树!) ===
+  // === FINAL STAGE: THE ONE COLOSSAL GOLDEN WORLD TREE (黄金世界之树 / Erdtree × Yggdrasil!) ===
   {
     id: 'world_tree',
     tier: 'world_tree',
     materialType: 'wood',
-    minR: 1.35,
-    maxR: 1.52,
-    minH: 34.0,
-    maxH: 40.0,
-    minChops: 58,
-    maxChops: 72,
-    woodBase: 72,
+    minR: 2.65,
+    maxR: 2.85,
+    minH: 60.0,
+    maxH: 66.0,
+    minChops: 120,
+    maxChops: 138,
+    woodBase: 165,
     barkKey: 'world_tree',
     woodKey: 'world_tree',
     canopyType: 'broadleaf',
-    leafColors: [0x6be888, 0xb8ff9e, 0xffe57f],
-    chipColor: 0xf7e49c,
-    barkChipColor: 0x5c4f38,
-    whipFreq: 1.55,
-    whipAmp: 0.018,
-    mass: 4.8,
+    leafColors: [0xffd86b, 0xffec99, 0xfff7cc],
+    chipColor: 0xffe694,
+    barkChipColor: 0x9c6d24,
+    whipFreq: 1.25,
+    whipAmp: 0.008,
+    mass: 6.5,
   },
 ];
 
@@ -384,14 +384,14 @@ export class ChoppableTree {
     this.toughness = Math.max(1.0, Number(options.toughness) || 1.0);
 
     const isWorldTree = species.id === 'world_tree';
-    const bossScale = this.isBoss ? (isWorldTree ? 1.16 : 1.24) : 1.0;
-    const maxR = isWorldTree ? 1.76 : 0.84;
+    const bossScale = this.isBoss ? (isWorldTree ? 1.04 : 1.24) : 1.0;
+    const maxR = isWorldTree ? 3.15 : 0.84;
     this.radius = Math.min(maxR, THREE.MathUtils.lerp(species.minR, species.maxR, Math.random()) * bossScale);
-    this.height = THREE.MathUtils.lerp(species.minH, species.maxH, Math.random()) * (this.isBoss ? 1.14 : 1.0);
+    this.height = THREE.MathUtils.lerp(species.minH, species.maxH, Math.random()) * (this.isBoss && !isWorldTree ? 1.14 : 1.0);
 
     const baseChops = THREE.MathUtils.lerp(species.minChops, species.maxChops, Math.random());
-    // Effective resistance scales gently with biome depth & boss status (upgraded axes cut straight through!)
-    this.totalChops = Math.max(2, baseChops * this.toughness * (this.isBoss ? 1.45 : 1.0));
+    // Effective resistance scales gently with biome depth & boss status (World Tree already has epic base durability!)
+    this.totalChops = Math.max(2, baseChops * (isWorldTree ? 1.0 : this.toughness * (this.isBoss ? 1.45 : 1.0)));
     this.woodReward = Math.round(
       (species.woodBase || Math.max(2, Math.round(species.minChops * 0.75))) *
         (this.isBoss ? 2.1 : 1.0) *
@@ -482,6 +482,11 @@ export class ChoppableTree {
     // Build initial unbroken continuous trunk geometry
     this._rebuildTrunkGeometries();
 
+    // Elden Ring Erdtree / Marvel Yggdrasil radiant golden aura, spiraling cosmic veins & golden light!
+    if (isWorldTree) {
+      this._buildWorldTreeAura();
+    }
+
     // Diegetic glowing weak-spot knot/sweet-spot arc at a consistent height (alternates left <-> right!)
     this.weakSpot = {
       active: !options.disableWeakSpot,
@@ -543,15 +548,30 @@ export class ChoppableTree {
   _trunkRadiusAt(y, theta) {
     const r0 = this.radius;
     const isWT = this.species.id === 'world_tree';
-    // Deep cathedral buttress root flare for the colossal World Tree!
-    const rootSpan = isWT ? 2.8 : 0.85 + r0 * 1.1;
+    if (isWT) {
+      // Colossal Elden Ring Erdtree / Marvel Yggdrasil braided trunk + 9 massive flaring cathedral roots!
+      const rootT = Math.max(0, 1 - Math.max(0, y) / 6.2);
+      const lobes = Math.sin(theta * 9 + this.rootPhase) * 0.5 + 0.5;
+      const flare = rootT * rootT * (0.42 + 0.34 * lobes);
+      const hFrac = THREE.MathUtils.clamp(y / this.height, 0, 1);
+      const taper = 1 - hFrac * 0.54;
+      // Intertwined helical braided root-strands spiraling up the colossal golden trunk
+      const braid =
+        1 +
+        0.068 * Math.sin(theta * 7 + y * 0.28 + this.rootPhase) +
+        0.032 * Math.cos(theta * 11 - y * 0.19 + this.bumpSeed);
+      return Math.max(0.15, r0 * (taper + flare) * braid);
+    }
+
+    // Root buttress flare near ground
+    const rootSpan = 0.85 + r0 * 1.1;
     const rootT = Math.max(0, 1 - Math.max(0, y) / rootSpan);
-    const lobes = Math.sin(theta * (isWT ? 7 : 5) + this.rootPhase) * 0.5 + 0.5;
-    const flare = rootT * rootT * (isWT ? 0.34 + 0.28 * lobes : 0.28 + 0.24 * lobes);
+    const lobes = Math.sin(theta * 5 + this.rootPhase) * 0.5 + 0.5;
+    const flare = rootT * rootT * (0.28 + 0.24 * lobes);
 
     // Natural smooth upward taper
     const hFrac = THREE.MathUtils.clamp(y / this.height, 0, 1);
-    const taper = 1 - hFrac * (isWT ? 0.62 : 0.72);
+    const taper = 1 - hFrac * 0.72;
 
     // Subtle bark organic irregularity
     const organic =
@@ -591,12 +611,68 @@ export class ChoppableTree {
   getStandDistance(aspect) {
     const portraitBoost = aspect < 0.8 ? THREE.MathUtils.lerp(1.45, 1.0, (aspect - 0.42) / 0.38) : 1.0;
     if (this.species.id === 'world_tree') {
-      // Stand close enough to feel the awe of this colossal ~3m-wide trunk while still framing the whole cut!
-      const wtBoost = aspect < 0.8 ? THREE.MathUtils.lerp(1.26, 1.0, (aspect - 0.42) / 0.38) : 1.0;
-      return (2.55 + this.radius * 2.15) * THREE.MathUtils.clamp(wtBoost, 1.0, 1.28);
+      // Majestic distance framing BOTH sides of the 6m-wide braided trunk AND the soaring golden Erdtree canopy overhead!
+      const wtBoost = aspect < 0.8 ? THREE.MathUtils.lerp(1.36, 1.0, (aspect - 0.42) / 0.38) : 1.0;
+      return (6.2 + this.radius * 3.1) * THREE.MathUtils.clamp(wtBoost, 1.0, 1.38);
     }
     const base = 1.95 + this.radius * 3.15;
     return base * THREE.MathUtils.clamp(portraitBoost, 1.0, 1.48);
+  }
+
+  /**
+   * Adds the iconic Elden Ring Erdtree / Marvel Yggdrasil golden crown radiance,
+   * rising golden star-motes, and sculpted warm golden illumination!
+   */
+  _buildWorldTreeAura() {
+    this.worldTreeAura = new THREE.Group();
+    const r = this.radius;
+    const h = this.height;
+
+    // 1. Soft radial-faded Golden Erdtree Crown Bloom (zero hard sphere edge!)
+    const haloMat = new THREE.SpriteMaterial({
+      map: this.assets.dustTexture,
+      color: 0xffcc4a,
+      transparent: true,
+      opacity: 0.34,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const halo = new THREE.Sprite(haloMat);
+    halo.position.set(0, h * 0.44, -2.5);
+    halo.scale.set(r * 16, r * 12, 1);
+    this.worldTreeAura.add(halo);
+
+    // 2. Ascending golden Erdtree grace-sparks & Yggdrasil star-petals orbiting the colossal trunk!
+    const starCount = 110;
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const y = 0.5 + Math.random() * h * 0.65;
+      const dist = this._trunkRadiusAt(y, ang) + 0.45 + Math.random() * 4.8;
+      starPos[i * 3] = Math.cos(ang) * dist;
+      starPos[i * 3 + 1] = y;
+      starPos[i * 3 + 2] = Math.sin(ang) * dist;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    const starMat = new THREE.PointsMaterial({
+      color: 0xffe896,
+      map: this.assets.dustTexture,
+      size: 0.36,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.worldTreeStars = new THREE.Points(starGeo, starMat);
+    this.worldTreeAura.add(this.worldTreeStars);
+
+    // 3. Sculpted side-front golden Erdtree light illuminating roots, floor & chainsaw in warm gold!
+    const erdtreeLight = new THREE.PointLight(0xffcb52, 10, 48, 1.35);
+    erdtreeLight.position.set(r * 2.1, 7.5, r + 4.8);
+    this.worldTreeAura.add(erdtreeLight);
+
+    this.standingFlexGroup.add(this.worldTreeAura);
   }
 
   /**
@@ -608,7 +684,7 @@ export class ChoppableTree {
     const isWT = this.species.id === 'world_tree';
     const isSpirit = this.species.id === 'spirit_titan';
     const glowHex = isWT
-      ? 0x8cffb8
+      ? 0xfff0a0
       : isSpirit
         ? 0x6ef7dc
         : this.materialType === 'iron'
@@ -620,8 +696,8 @@ export class ChoppableTree {
               : 0xffd97a;
 
     // Half-arc band hugging the target side (-X for left, +X for right) facing the player (+Z)
-    const tubeR = isWT ? 0.026 : 0.014;
-    const arcGeo = new THREE.TorusGeometry(this.radius + 0.02, tubeR, 8, isWT ? 28 : 20, Math.PI * 0.85);
+    const tubeR = isWT ? 0.045 : 0.014;
+    const arcGeo = new THREE.TorusGeometry(this.radius + 0.035, tubeR, 8, isWT ? 34 : 20, Math.PI * 0.85);
     this.weakSpotMat = new THREE.MeshBasicMaterial({
       color: glowHex,
       transparent: true,
@@ -1098,7 +1174,7 @@ export class ChoppableTree {
   }
 
   _buildSectionGeometry({ ys, isUpper, specs, offsetX, offsetY, addSeverCap }) {
-    const radialSegs = 44;
+    const radialSegs = this.species.id === 'world_tree' ? 60 : 44;
     const severY = this.severCut ? this.severCut.y : this.cutY;
     const rCap = this.severCut ? this.severCut.rAtCut : this.radius;
     const ringData = [];
@@ -1462,11 +1538,11 @@ export class ChoppableTree {
         );
       }
     } else {
-      // Broadleaf / Birch / Oak / Autumn Maple / Colossal World Tree!
+      // Broadleaf / Birch / Oak / Autumn Maple / Colossal Golden Erdtree!
       const clusterBase = this.assets.foliageGeos.broadleafCluster;
       const isWT = sp.id === 'world_tree';
-      const forkStartY = isWT ? Math.max(9.5, h * 0.36) : Math.max(3.35, h * 0.45);
-      const limbCount = isWT ? 9 : sp.tier === 'small' ? 5 : 7;
+      const forkStartY = isWT ? Math.max(12.5, h * 0.22) : Math.max(3.35, h * 0.45);
+      const limbCount = isWT ? 12 : sp.tier === 'small' ? 5 : 7;
 
       for (let i = 0; i < limbCount; i++) {
         const frac = i / limbCount;
@@ -1664,6 +1740,11 @@ export class ChoppableTree {
       this.canopySpringGroup.rotation.z = (this.canopyLagZ - this.bendZ) * 0.58 + breezeZ * 1.1;
       this.canopySpringGroup.rotation.x = (this.canopyLagX - this.bendX) * 0.58 + breezeX * 1.1;
 
+      // Slowly orbit cosmic golden Erdtree grace-sparks around the World Tree!
+      if (this.worldTreeStars) {
+        this.worldTreeStars.rotation.y = elapsed * 0.14;
+      }
+
       // Gentle breathing shimmer on the glowing weak-spot knot!
       if (this.weakSpotGroup && this.weakSpotGroup.visible) {
         const pulse = 0.5 + 0.5 * Math.sin(elapsed * 4.4 + this.seed);
@@ -1766,7 +1847,7 @@ export class ChoppableTree {
     this.crashCallback = null;
     this.cuts.length = 0;
     this.group.traverse((child) => {
-      if (child.isMesh) {
+      if (child.isMesh || child.isPoints || child.isSprite) {
         if (child.geometry) child.geometry.dispose();
         // Only dispose per-tree basic materials, NOT shared bark/heartwood/foliage assets
         const mats = Array.isArray(child.material) ? child.material : [child.material];

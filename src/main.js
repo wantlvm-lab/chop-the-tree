@@ -82,7 +82,7 @@ const camera = new THREE.PerspectiveCamera(
   58,
   window.innerWidth / Math.max(1, window.innerHeight),
   0.05,
-  200
+  360
 );
 scene.add(camera);
 
@@ -554,7 +554,9 @@ function screenYToTrunkHitY(clientY) {
   aimNdc.set(0, THREE.MathUtils.clamp(ndcY, -0.96, 0.96));
   aimRaycaster.setFromCamera(aimNdc, camera);
 
-  const planeZ = activeTree.group.position.z + activeTree.radius * 0.35;
+  const planeZ =
+    activeTree.group.position.z +
+    activeTree.radius * (activeTree.species.id === 'world_tree' ? 0.72 : 0.35);
   aimPlane.constant = -planeZ;
   if (aimRaycaster.ray.intersectPlane(aimPlane, aimHitPt)) {
     const maxY = Math.min(activeTree.height * 0.44, 2.08);
@@ -628,9 +630,16 @@ function spawnNextTreeInQueue() {
 
   const spacing =
     species.id === 'world_tree'
-      ? 16.5 + species.maxR * 4.2
+      ? 36.0
       : 8.4 + species.maxR * 4.5 + (PROMO_MODE ? 0.6 : Math.random() * 2.2);
   nextSpawnZ -= spacing;
+}
+
+function syncWorldTreeSoloVista() {
+  const solo = activeTree && activeTree.species.id === 'world_tree' && !activeTree.severed;
+  for (const t of treeQueue) {
+    t.group.visible = !solo;
+  }
 }
 
 function advanceToNextTree() {
@@ -650,6 +659,8 @@ function advanceToNextTree() {
   }
 
   activeTree = treeQueue.shift();
+  activeTree.group.visible = true;
+  syncWorldTreeSoloVista();
   const aspect = window.innerWidth / Math.max(1, window.innerHeight);
   const standDist = activeTree.getStandDistance(aspect);
 
@@ -709,6 +720,7 @@ function queueSmoothBiomeAhead(newBiome, nextTreeStart) {
   for (let i = 0; i < MAX_QUEUED_TREES; i++) {
     spawnNextTreeInQueue();
   }
+  syncWorldTreeSoloVista();
 
   // Smooth non-immediate atmospheric cross-fade (sky, fog, light, distant background trees blend gradually!)
   world.setBiome(newBiome, false);
@@ -839,9 +851,16 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
     bufferedChop = null;
 
     if (!PROMO_MODE) {
-      if (info.isBoss || activeTree?.species.id === 'world_tree') {
-        slowMoTimer = 0.32;
-        vfx.spawnCritBurst(info.impactWorld, info.blowDir, 0x9effa8, true);
+      const wasWorldTree = activeTree?.species.id === 'world_tree';
+      if (wasWorldTree) {
+        slowMoTimer = 0.55;
+        vfx.spawnCritBurst(info.impactWorld, info.blowDir, 0xffd75e, true);
+        vfx.spawnCritBurst(info.impactWorld, -info.blowDir, 0xfff2a8, true);
+        // Reveal trail ahead smoothly as the fallen World Tree opens the horizon
+        for (const t of treeQueue) t.group.visible = true;
+      } else if (info.isBoss) {
+        slowMoTimer = 0.28;
+        vfx.spawnCritBurst(info.impactWorld, info.blowDir, 0xffd378, true);
       }
 
       const reward = info.woodReward;
@@ -849,7 +868,11 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
       const multTag = prog.woodMultiplier > 1 ? ` (×${prog.woodMultiplier})` : '';
       spawnFloatingPop(`+${gained} ${prog.t('woodUnit')}${multTag}`, info.impactWorld, 'timber');
       refreshHud();
-      if (biomeChanged) {
+      if (wasWorldTree) {
+        world.setBiome(newBiome, false);
+        audio.playBiomeFanfare();
+        showMilestoneBanner(prog.t('worldTreeFallenKicker'), prog.t('worldTreeFallenTitle'), 3600);
+      } else if (biomeChanged) {
         // Automatically transition into the next unlocked biome stretch cleanly!
         world.setBiome(newBiome, false);
         audio.playBiomeFanfare();
@@ -1296,7 +1319,10 @@ function stepFrame(rawDt, elapsed) {
   );
 
   if (activeTree) {
-    const focusY = 1.28 + Math.min(0.62, activeTree.radius * 0.42);
+    const focusY =
+      activeTree.species.id === 'world_tree'
+        ? 5.6
+        : 1.28 + Math.min(0.62, activeTree.radius * 0.42);
     const baseAim = computeAimAngles(
       playerPos,
       activeTree.group.position.x,
@@ -1377,13 +1403,17 @@ async function init() {
   }
 
   activeTree = treeQueue.shift();
+  activeTree.group.visible = true;
+  syncWorldTreeSoloVista();
   const aspect = window.innerWidth / Math.max(1, window.innerHeight);
   const standDist = activeTree.getStandDistance(aspect);
   playerPos.set(activeTree.group.position.x, 1.56, activeTree.group.position.z + standDist);
   const initAim = computeAimAngles(
     playerPos,
     activeTree.group.position.x,
-    1.28 + Math.min(0.62, activeTree.radius * 0.42),
+    activeTree.species.id === 'world_tree'
+      ? 5.6
+      : 1.28 + Math.min(0.62, activeTree.radius * 0.42),
     activeTree.group.position.z
   );
   currentYaw = targetYaw = initAim.yaw;

@@ -41,6 +41,8 @@ export const TEXT = {
     unlockComboTitle: (biomeName) => `砍完这棵将步入 ${biomeName}`,
     bossNeedAxeKicker: '需要更强的斧头',
     bossNeedAxeTitle: (axeName, biomeName) => `购买【${axeName}】解锁 ${biomeName}`,
+    worldTreeFallenKicker: '传说成就 · 黄金世界之树已倒',
+    worldTreeFallenTitle: '你锯倒了世界之树！',
     maxed: '已满级',
     upgrade: '升级',
     forge: '锻造',
@@ -83,6 +85,8 @@ export const TEXT = {
     unlockComboTitle: (biomeName) => `Next tree enters ${biomeName}`,
     bossNeedAxeKicker: 'Unlock Next Difficulty',
     bossNeedAxeTitle: (axeName, biomeName) => `Buy ${axeName} for ${biomeName}`,
+    worldTreeFallenKicker: 'LEGENDARY FEAT',
+    worldTreeFallenTitle: 'THE WORLD TREE HAS FALLEN!',
     maxed: 'MAX',
     upgrade: 'Upgrade',
     forge: 'Forge',
@@ -375,30 +379,31 @@ export const BIOMES = [
   {
     id: 'world_tree_realm',
     requiredAxeTier: 5,
+    stretchTrees: 1,
     forestTheme: 'world_tree',
-    hardnessTag: { zh: '世界之树 · 终极巨木', en: 'World Tree · Colossal' },
-    swatch: '#7cff9e',
-    name: { zh: '世界之树', en: 'World Tree Sanctuary' },
-    skyTop: 0x163d52,
-    skyMid: 0x3e8878,
-    skyHorizon: 0xf4da8c,
-    fogColor: 0x628c7c,
-    fogDensity: 0.022,
-    sunColor: 0xffe8a6,
-    sunIntensity: 3.15,
-    sunPos: [18, 28, -16],
-    hemiSky: 0xc2ffe0,
-    hemiGround: 0x445c38,
-    hemiIntensity: 1.15,
-    fillColor: 0xffe9b5,
-    fillIntensity: 0.85,
-    envIntensity: 1.05,
-    moteColor: 0xbaffaa,
-    shaftColor: 0xffe89e,
-    shaftOpacity: 0.07,
+    hardnessTag: { zh: '唯一终极 · 黄金世界之树', en: 'Singular Finale · Golden Erdtree' },
+    swatch: '#ffd45e',
+    name: { zh: '黄金世界之树', en: 'The Golden World Tree' },
+    skyTop: 0x0e182b,
+    skyMid: 0x3b3438,
+    skyHorizon: 0xf7c259,
+    fogColor: 0x4f4236,
+    fogDensity: 0.01,
+    sunColor: 0xffd778,
+    sunIntensity: 3.35,
+    sunPos: [20, 34, -22],
+    hemiSky: 0xffe49e,
+    hemiGround: 0x523f24,
+    hemiIntensity: 1.18,
+    fillColor: 0xffdd8c,
+    fillIntensity: 0.92,
+    envIntensity: 1.15,
+    moteColor: 0xffdf70,
+    shaftColor: 0xffd362,
+    shaftOpacity: 0.088,
     speciesPool: [{ id: 'world_tree', w: 1.0 }],
     bossSpecies: 'world_tree',
-    bossName: { zh: '太古世界之树', en: 'Prime World Tree' },
+    bossName: { zh: '黄金世界之树', en: 'Golden World Tree' },
   },
 ];
 
@@ -538,14 +543,33 @@ export class ProgressionManager {
     return Math.min(BIOMES.length, this.state.unlockedAxeTier + 1);
   }
 
-  getBiomeIndexForTree(treeNumber) {
-    if (treeNumber < this.state.biomeAnchorTree) {
-      return Math.min(this.unlockedBiomeCount - 1, Math.max(0, this.state.prevBiomeIdx));
-    }
-    const rel = treeNumber - this.state.biomeAnchorTree;
-    const steps = Math.floor(rel / TREES_PER_BIOME);
+  _resolveBiomeSlot(treeNumber) {
     const count = this.unlockedBiomeCount;
-    return (this.state.biomeAnchorIdx + steps) % count;
+    if (treeNumber < this.state.biomeAnchorTree) {
+      const idx = Math.min(count - 1, Math.max(0, this.state.prevBiomeIdx));
+      const len = BIOMES[idx].stretchTrees || TREES_PER_BIOME;
+      return { biomeIdx: idx, posInStretch: len - 1, stretchLen: len };
+    }
+    let rem = treeNumber - this.state.biomeAnchorTree;
+    let idx = this.state.biomeAnchorIdx % count;
+    let cycleTotal = 0;
+    for (let i = 0; i < count; i++) {
+      cycleTotal += BIOMES[i].stretchTrees || TREES_PER_BIOME;
+    }
+    if (cycleTotal > 0) rem %= cycleTotal;
+    for (let guard = 0; guard < count + 2; guard++) {
+      const len = BIOMES[idx].stretchTrees || TREES_PER_BIOME;
+      if (rem < len) {
+        return { biomeIdx: idx, posInStretch: rem, stretchLen: len };
+      }
+      rem -= len;
+      idx = (idx + 1) % count;
+    }
+    return { biomeIdx: 0, posInStretch: 0, stretchLen: TREES_PER_BIOME };
+  }
+
+  getBiomeIndexForTree(treeNumber) {
+    return this._resolveBiomeSlot(treeNumber).biomeIdx;
   }
 
   getBiomeForTree(treeNumber) {
@@ -557,10 +581,10 @@ export class ProgressionManager {
   }
 
   get stretchProgress() {
-    if (this.state.treesFelled < this.state.biomeAnchorTree) {
-      return TREES_PER_BIOME - 1;
-    }
-    return (this.state.treesFelled - this.state.biomeAnchorTree) % TREES_PER_BIOME;
+    const slot = this._resolveBiomeSlot(this.state.treesFelled);
+    // Singular 1-tree World Tree lights up the Boss pip right away!
+    if (slot.stretchLen === 1) return TREES_PER_BIOME - 1;
+    return slot.posInStretch;
   }
 
   get nextAxeToBuy() {
@@ -641,12 +665,12 @@ export class ProgressionManager {
   }
 
   /**
-   * Every 5th tree of a biome stretch is that biome's Monumental Titan Boss Tree!
+   * Final tree of each biome stretch (and the singular 1-tree World Tree!) is a Boss Titan!
    */
   isBossTree(treeNumber) {
     if (treeNumber < this.state.biomeAnchorTree) return false;
-    const rel = treeNumber - this.state.biomeAnchorTree;
-    return (rel + 1) % TREES_PER_BIOME === 0;
+    const slot = this._resolveBiomeSlot(treeNumber);
+    return slot.posInStretch === slot.stretchLen - 1;
   }
 
   /**

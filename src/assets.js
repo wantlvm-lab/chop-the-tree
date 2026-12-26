@@ -52,6 +52,7 @@ export async function loadGameAssets(renderer) {
     pineBark,
     platanusBark,
     cedarBark,
+    worldTreeBark,
     stoneRock,
     ironMetal,
     forestFloor,
@@ -66,6 +67,7 @@ export async function loadGameAssets(renderer) {
     loadPbrSet('pine_bark', 1.6, 3.2),
     loadPbrSet('bark_platanus', 1.5, 2.8),
     loadPbrSet('chinese_cedar_bark', 1.8, 3.6),
+    loadPbrSet('chinese_cedar_bark', 7.5, 16.0),
     loadPbrSet('stone_rock', 1.8, 3.6),
     loadPbrSet('iron_metal', 1.6, 3.2, true),
     loadPbrSet('forest_leaves_02', 14, 14),
@@ -127,6 +129,9 @@ export async function loadGameAssets(renderer) {
     return new THREE.MeshStandardMaterial(opts);
   };
 
+  // Shared uniform driving gentle GPU wind flutter & World Tree golden grace pulse
+  const foliageWindUniform = { value: 0 };
+
   const barkMaterials = {
     pine: makeBarkMat(pineBark, 0xd8c9b8, 1.35, 0.94),
     oak: makeBarkMat(pineBark, 0x9b8c7c, 1.5, 0.95),
@@ -143,12 +148,9 @@ export async function loadGameAssets(renderer) {
     iron_cast: makeBarkMat(ironMetal, 0x9aa4ae, 1.5, 0.54, 0.88),
     iron_steel: makeBarkMat(ironMetal, 0xd4e2ee, 1.35, 0.36, 0.96),
     iron_forge: makeBarkMat(ironMetal, 0x7c726d, 1.65, 0.44, 0.92, 0x5c1a04, 0.34),
-    // Colossal World Tree ancient golden-emerald life-vein bark
-    world_tree: makeBarkMat(cedarBark, 0xcab892, 1.85, 0.88, 0.06, 0x265836, 0.34),
+    // Colossal Golden Erdtree / Yggdrasil sculpted bark with shader-driven glowing golden veins & rim luminescence!
+    world_tree: makeWorldTreeBarkMat(worldTreeBark, foliageWindUniform),
   };
-
-  // Shared uniform driving gentle GPU wind flutter across ALL leaves in the forest
-  const foliageWindUniform = { value: 0 };
 
   const makeFoliageMat = (
     set,
@@ -214,8 +216,8 @@ export async function loadGameAssets(renderer) {
     iron_cast: makeFoliageMat(coniferBough, 0x9eb0be, 0x26323d, 0.36, 0.86, 0.16, 0.14),
     iron_steel: makeFoliageMat(oakBough, 0xd2e2f0, 0x3a4c5e, 0.26, 0.92, 0.18, 0.16),
     iron_forge: makeFoliageMat(coniferBough, 0xd8a884, 0x9c3d0c, 0.32, 0.84, 0.16, 0.34),
-    // Radiant golden-emerald World Tree canopy boughs
-    world_tree: makeFoliageMat(birchBough, 0xd8ffda, 0x4db86e, 0.56, 0.0, 0.85, 0.36),
+    // Radiant Elden Ring Golden Erdtree luminous leaf boughs
+    world_tree: makeFoliageMat(birchBough, 0xffe47a, 0xff9e14, 0.44, 0.08, 0.75, 0.78),
   };
 
   // Reusable 3D arched crossed-frond botanical cluster geometries (zero flat squares, zero green balls!)
@@ -345,17 +347,17 @@ export async function loadGameAssets(renderer) {
       emissiveIntensity: 0.85,
       style: 'iron',
     }),
-    // Radiant golden-emerald astral rings inside the World Tree
+    // Blinding liquid-gold Erdtree astral rings exposed inside the V-notch
     world_tree: createHeartwoodMaterial({
-      sapwood: '#e8ffd2',
-      heartwood: '#ffd468',
-      ringDark: '#2f9660',
-      cambium: '#3a4a34',
+      sapwood: '#fff8cf',
+      heartwood: '#ffc63e',
+      ringDark: '#ba6b10',
+      cambium: '#6e4514',
       aniso: maxAniso,
-      roughness: 0.62,
-      metalness: 0.08,
-      emissiveHex: 0x3d9958,
-      emissiveIntensity: 0.58,
+      roughness: 0.44,
+      metalness: 0.24,
+      emissiveHex: 0xffa824,
+      emissiveIntensity: 1.05,
       style: 'wood',
     }),
   };
@@ -575,6 +577,75 @@ function createHeartwoodMaterial({
     emissive: new THREE.Color(emissiveHex),
     emissiveIntensity,
   });
+}
+
+/**
+ * Custom Elden Ring Erdtree × Marvel Yggdrasil golden trunk material:
+ * Deep sculptural bronze-gold bark fissures infused with flowing liquid-gold energy veins
+ * and translucent golden Fresnel rim backlight — zero overlapping cylinder/tube artifacts!
+ */
+function makeWorldTreeBarkMat(set, timeUniform) {
+  const mat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(0xc79546),
+    map: set.map,
+    normalMap: set.normalMap,
+    normalScale: new THREE.Vector2(2.4, 2.4),
+    roughnessMap: set.roughnessMap,
+    roughness: 0.62,
+    metalness: 0.28,
+  });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uErdTime = timeUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         varying vec3 vErdLocalPos;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         vErdLocalPos = position;`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         uniform float uErdTime;
+         varying vec3 vErdLocalPos;`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+         float ang = atan(vErdLocalPos.z, vErdLocalPos.x);
+         float y = vErdLocalPos.y;
+         // Intertwining helical golden Yggdrasil / Erdtree energy channels along the braided bark!
+         float braidA = sin(ang * 7.0 + y * 0.28 + sin(y * 0.65) * 0.45);
+         float braidB = sin(ang * 11.0 - y * 0.22 + cos(y * 0.45) * 0.4);
+         float veinA = smoothstep(0.76, 0.99, braidA);
+         float veinB = smoothstep(0.82, 0.995, braidB);
+         float fineBark = smoothstep(0.65, 0.98, sin(ang * 34.0 + y * 0.9 + sin(y * 2.1) * 0.8));
+         // Living upward pulse of golden grace flowing from roots to celestial crown
+         float pulse = 0.72 + 0.28 * sin(y * 0.45 - uErdTime * 1.9 + ang * 2.0);
+         // Translucent golden Erdtree Fresnel rim backlight!
+         vec3 viewDir = normalize(vViewPosition);
+         float rim = pow(1.0 - clamp(abs(dot(normalize(normal), viewDir)), 0.0, 1.0), 2.1);
+         float heightGlow = smoothstep(2.0, 38.0, y);
+
+         vec3 goldDeep = vec3(0.72, 0.36, 0.04);
+         vec3 goldBright = vec3(1.0, 0.82, 0.32);
+         vec3 goldCore = vec3(1.0, 0.96, 0.72);
+
+         // Darken deep bark troughs slightly for crisp sculptural contrast
+         diffuseColor.rgb *= mix(0.62, 1.18, 0.5 + 0.5 * braidA);
+
+         vec3 erdGlow = goldDeep * (0.28 + heightGlow * 0.35);
+         erdGlow += goldBright * (veinA * 0.85 + veinB * 0.62 + fineBark * 0.22) * pulse;
+         erdGlow += goldCore * rim * (0.65 + heightGlow * 0.75);
+         totalEmissiveRadiance += erdGlow;`
+      );
+  };
+  return mat;
 }
 
 function createSoftDustTexture() {
