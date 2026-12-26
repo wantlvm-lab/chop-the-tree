@@ -75,7 +75,7 @@ const IS_MOBILE =
   (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
     (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches));
 let currentMobileDprCap = 1.55;
-const MAX_QUEUED_TREES = IS_MOBILE ? 1 : 3;
+const MAX_QUEUED_TREES = IS_MOBILE ? 2 : 3;
 const MAX_FALLEN_TREES = IS_MOBILE ? 1 : 2;
 
 const renderer = new THREE.WebGLRenderer({
