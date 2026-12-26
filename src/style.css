@@ -543,12 +543,14 @@ body {
 
 .skill-pips {
   display: flex;
-  gap: 4px;
+  gap: 3.5px;
   margin-top: 6px;
 }
 
 .skill-pip {
-  width: 16px;
+  flex: 1;
+  max-width: 15px;
+  min-width: 6px;
   height: 4px;
   border-radius: 2px;
   background: rgba(255, 248, 228, 0.16);

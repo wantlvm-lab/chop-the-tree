@@ -54,7 +54,7 @@ export const TREE_SPECIES = [
     maxH: 11.8,
     minChops: 5,
     maxChops: 6,
-    woodBase: 5,
+    woodBase: 4,
     barkKey: 'maple',
     woodKey: 'maple',
     canopyType: 'maple',
@@ -94,7 +94,7 @@ export const TREE_SPECIES = [
     maxH: 16.8,
     minChops: 9,
     maxChops: 11,
-    woodBase: 7,
+    woodBase: 6,
     barkKey: 'cedar',
     woodKey: 'cedar',
     canopyType: 'conifer',
@@ -114,7 +114,7 @@ export const TREE_SPECIES = [
     maxH: 21.2,
     minChops: 12,
     maxChops: 15,
-    woodBase: 10,
+    woodBase: 9,
     barkKey: 'redwood',
     woodKey: 'redwood',
     canopyType: 'conifer',
@@ -157,7 +157,7 @@ export const TREE_SPECIES = [
     maxH: 11.2,
     minChops: 14,
     maxChops: 18,
-    woodBase: 11,
+    woodBase: 8,
     barkKey: 'stone_granite',
     woodKey: 'stone_granite',
     canopyType: 'broadleaf',
@@ -178,7 +178,7 @@ export const TREE_SPECIES = [
     maxH: 14.5,
     minChops: 20,
     maxChops: 26,
-    woodBase: 16,
+    woodBase: 11,
     barkKey: 'stone_basalt',
     woodKey: 'stone_basalt',
     canopyType: 'conifer',
@@ -199,7 +199,7 @@ export const TREE_SPECIES = [
     maxH: 19.0,
     minChops: 28,
     maxChops: 35,
-    woodBase: 26,
+    woodBase: 16,
     barkKey: 'stone_quartz',
     woodKey: 'stone_quartz',
     canopyType: 'broadleaf',
@@ -221,7 +221,7 @@ export const TREE_SPECIES = [
     maxH: 12.0,
     minChops: 22,
     maxChops: 28,
-    woodBase: 18,
+    woodBase: 12,
     barkKey: 'iron_cast',
     woodKey: 'iron_cast',
     canopyType: 'conifer',
@@ -242,7 +242,7 @@ export const TREE_SPECIES = [
     maxH: 16.0,
     minChops: 32,
     maxChops: 40,
-    woodBase: 26,
+    woodBase: 16,
     barkKey: 'iron_steel',
     woodKey: 'iron_steel',
     canopyType: 'broadleaf',
@@ -263,7 +263,7 @@ export const TREE_SPECIES = [
     maxH: 20.0,
     minChops: 42,
     maxChops: 52,
-    woodBase: 40,
+    woodBase: 24,
     barkKey: 'iron_forge',
     woodKey: 'iron_forge',
     canopyType: 'conifer',
@@ -370,8 +370,8 @@ export class ChoppableTree {
     this.totalChops = Math.max(2, baseChops * this.toughness * (this.isBoss ? 1.45 : 1.0));
     this.woodReward = Math.round(
       (species.woodBase || Math.max(2, Math.round(species.minChops * 0.75))) *
-        (this.isBoss ? 2.8 : 1.0) *
-        (1 + (this.toughness - 1) * 0.45)
+        (this.isBoss ? 2.1 : 1.0) *
+        (1 + Math.min(1.5, (this.toughness - 1) * 0.2))
     );
     this.cutY = 1.04;
 

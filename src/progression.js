@@ -95,10 +95,10 @@ export const AXE_TIERS = [
   {
     id: 'steel',
     name: { zh: '精钢猎斧', en: 'Forged Steel Axe' },
-    desc: { zh: '镜面冷钢利刃，切入更深更快', en: 'Mirror-honed steel, 1.55× bite & faster swing' },
-    cost: 8,
-    power: 1.55,
-    speed: 1.14,
+    desc: { zh: '镜面冷钢利刃，切入更深更快', en: 'Mirror-honed steel, 1.45× bite & faster swing' },
+    cost: 18,
+    power: 1.45,
+    speed: 1.1,
     slashColor: 0xe6f6ff,
     sparkColor: 0xd8f0ff,
     embers: false,
@@ -106,10 +106,10 @@ export const AXE_TIERS = [
   {
     id: 'twinbit',
     name: { zh: '双刃伐木战斧', en: 'Twin-Bit Lumber Axe' },
-    desc: { zh: '经典北美双面重刃，轻松破开磐石树干', en: 'Double-bit steel head, 2.45× cleave (great vs Stone)' },
-    cost: 22,
-    power: 2.45,
-    speed: 1.24,
+    desc: { zh: '经典北美双面重刃，轻松破开磐石树干', en: 'Double-bit steel head, 2.25× cleave (great vs Stone)' },
+    cost: 75,
+    power: 2.25,
+    speed: 1.18,
     slashColor: 0xffe9b5,
     sparkColor: 0xffd780,
     embers: false,
@@ -117,10 +117,10 @@ export const AXE_TIERS = [
   {
     id: 'sunforged',
     name: { zh: '熔金秘钢斧', en: 'Sunforged Gold Axe' },
-    desc: { zh: '黑曜锻钢嵌炽金刃纹，可硬撼铸铁巨林', en: 'Obsidian & molten gold, 3.85× cleave (melts Iron)' },
-    cost: 52,
-    power: 3.85,
-    speed: 1.36,
+    desc: { zh: '黑曜锻钢嵌炽金刃纹，可硬撼铸铁巨林', en: 'Obsidian & molten gold, 3.55× cleave (melts Iron)' },
+    cost: 240,
+    power: 3.55,
+    speed: 1.28,
     slashColor: 0xffb84d,
     sparkColor: 0xff9933,
     embers: true,
@@ -128,10 +128,10 @@ export const AXE_TIERS = [
   {
     id: 'celestial',
     name: { zh: '苍穹星陨巨斧', en: 'Celestial Relic Axe' },
-    desc: { zh: '翡翠星辉圣刃，横扫铁林与千年神木', en: 'Luminous emerald relic, 6.2× mythic cleave' },
-    cost: 115,
-    power: 6.2,
-    speed: 1.52,
+    desc: { zh: '翡翠星辉圣刃，横扫铁林与千年神木', en: 'Luminous emerald relic, 5.6× mythic cleave' },
+    cost: 680,
+    power: 5.6,
+    speed: 1.4,
     slashColor: 0x7effd4,
     sparkColor: 0x6ef7c8,
     embers: true,
@@ -139,37 +139,37 @@ export const AXE_TIERS = [
 ];
 
 /**
- * 3 Clean Tactile Upgrades that directly amplify feel & skill reward
+ * 3 Clean Tactile Upgrades with deep, gradual pacing
  */
 export const SKILL_DEFS = [
   {
     id: 'sharpness',
     name: { zh: '刃口锋利', en: 'Razor Edge' },
-    desc: { zh: '每斧切口深度 +18%', en: '+18% bite depth per swing' },
-    maxLevel: 6,
-    costs: [5, 11, 20, 34, 54, 82],
+    desc: { zh: '每斧切口深度 +14%', en: '+14% bite depth per swing' },
+    maxLevel: 10,
+    costs: [10, 22, 40, 68, 105, 155, 220, 305, 415, 560],
   },
   {
     id: 'tempo',
     name: { zh: '挥斧节奏', en: 'Swift Tempo' },
-    desc: { zh: '挥砍与长按连砍速度 +11%', en: '+11% swing & hold-chop speed' },
-    maxLevel: 5,
-    costs: [6, 14, 25, 42, 68],
+    desc: { zh: '挥砍与长按连砍速度 +8%', en: '+8% swing & hold-chop speed' },
+    maxLevel: 8,
+    costs: [12, 26, 48, 82, 130, 195, 285, 410],
   },
   {
     id: 'sweetspot',
     name: { zh: '木结暴击', en: 'Weak-Spot Crit' },
-    desc: { zh: '砍中发光木结造成强力暴击与额外木材', en: 'Bigger crits & bonus timber on glowing knots' },
-    maxLevel: 5,
-    costs: [7, 15, 28, 46, 74],
+    desc: { zh: '砍中发光木结造成更强暴击与额外木材', en: 'Stronger crits & bonus timber on glowing knots' },
+    maxLevel: 8,
+    costs: [14, 30, 56, 95, 150, 225, 330, 470],
   },
 ];
 
 /**
  * 6 Atmospheric Forest Biomes including Petrified Stone Forest & Forged Iron Forest!
- * Cycles automatically every 4 trees (3 normal + 1 Titan Boss), or players can jump straight in via Forge.
+ * Cycles automatically every 5 trees (4 normal + 1 Titan Boss), or players can jump straight in via Forge.
  */
-export const TREES_PER_BIOME = 4;
+export const TREES_PER_BIOME = 5;
 
 export const BIOMES = [
   {
@@ -399,9 +399,9 @@ export class ProgressionManager {
         unlockedAxeTier: Math.min(AXE_TIERS.length - 1, Math.max(0, Number(p.unlockedAxeTier) || 0)),
         equippedAxeTier: Math.min(AXE_TIERS.length - 1, Math.max(0, Number(p.equippedAxeTier) || 0)),
         skills: {
-          sharpness: Math.min(6, Math.max(0, Number(p.skills?.sharpness) || 0)),
-          tempo: Math.min(5, Math.max(0, Number(p.skills?.tempo) || 0)),
-          sweetspot: Math.min(5, Math.max(0, Number(p.skills?.sweetspot) || 0)),
+          sharpness: Math.min(10, Math.max(0, Number(p.skills?.sharpness) || 0)),
+          tempo: Math.min(8, Math.max(0, Number(p.skills?.tempo) || 0)),
+          sweetspot: Math.min(8, Math.max(0, Number(p.skills?.sweetspot) || 0)),
         },
       };
     } catch {
@@ -444,25 +444,25 @@ export class ProgressionManager {
    * Combined bite power multiplier from equipped axe + Razor Edge skill.
    */
   get chopPower() {
-    return this.currentAxe.power * (1 + this.state.skills.sharpness * 0.18);
+    return this.currentAxe.power * (1 + this.state.skills.sharpness * 0.14);
   }
 
   /**
    * Combined swing speed multiplier from equipped axe + Swift Tempo skill.
    */
   get swingSpeed() {
-    return this.currentAxe.speed * (1 + this.state.skills.tempo * 0.11);
+    return this.currentAxe.speed * (1 + this.state.skills.tempo * 0.08);
   }
 
   /**
    * Weak-spot critical multiplier & bonus wood chance.
    */
   get critMultiplier() {
-    return 2.0 + this.state.skills.sweetspot * 0.25;
+    return 1.9 + this.state.skills.sweetspot * 0.22;
   }
 
   get critWoodBonus() {
-    return 1 + Math.floor(this.state.skills.sweetspot / 2);
+    return 1 + Math.floor(this.state.skills.sweetspot / 3);
   }
 
   /**
