@@ -163,10 +163,11 @@ export const AXE_TIERS = [
   {
     id: 'chainsaw',
     name: { zh: '狂暴工业电锯', en: 'Heavy Timber Chainsaw' },
-    desc: { zh: '终极双冲程链锯 · 解锁【月影圣木林】', en: 'Ultimate 2-stroke chainsaw · Unlocks Moonlit Spirit Woods' },
+    desc: { zh: '双冲程链锯 · 木材×1.5 · 解锁【世界之树】', en: '2-stroke chainsaw · 1.5× Timber · Unlocks World Tree' },
     cost: 600,
     power: 2.35,
     speed: 1.45,
+    woodMult: 1.5,
     isChainsaw: true,
     slashColor: 0xff8c2b,
     sparkColor: 0xffa638,
@@ -372,35 +373,32 @@ export const BIOMES = [
     bossName: { zh: '熔心黑铁巨木', en: 'Molten Iron Titan' },
   },
   {
-    id: 'moonlit_spirit',
+    id: 'world_tree_realm',
     requiredAxeTier: 5,
-    forestTheme: 'spirit',
-    hardnessTag: { zh: '神木铁石 · 巅峰', en: 'Mythic · Peak' },
-    swatch: '#52e0c4',
-    name: { zh: '月影圣木林', en: 'Moonlit Spirit Woods' },
-    skyTop: 0x0b162b,
-    skyMid: 0x1a384c,
-    skyHorizon: 0x38666e,
-    fogColor: 0x22414a,
-    fogDensity: 0.032,
-    sunColor: 0xb6e8ff,
-    sunIntensity: 2.45,
-    sunPos: [14, 24, -18],
-    hemiSky: 0x7ec8e8,
-    hemiGround: 0x25403a,
-    hemiIntensity: 0.92,
-    fillColor: 0x8ef2d8,
-    fillIntensity: 0.68,
-    envIntensity: 0.72,
-    moteColor: 0x7effdc,
-    shaftColor: 0x8ae8ff,
-    shaftOpacity: 0.048,
-    speciesPool: [
-      { id: 'spirit_titan', w: 0.65 },
-      { id: 'ancient_redwood', w: 0.35 },
-    ],
-    bossSpecies: 'spirit_titan',
-    bossName: { zh: '月髓圣木', en: 'Spirit Heartwood Titan' },
+    forestTheme: 'world_tree',
+    hardnessTag: { zh: '世界之树 · 终极巨木', en: 'World Tree · Colossal' },
+    swatch: '#7cff9e',
+    name: { zh: '世界之树', en: 'World Tree Sanctuary' },
+    skyTop: 0x163d52,
+    skyMid: 0x3e8878,
+    skyHorizon: 0xf4da8c,
+    fogColor: 0x628c7c,
+    fogDensity: 0.022,
+    sunColor: 0xffe8a6,
+    sunIntensity: 3.15,
+    sunPos: [18, 28, -16],
+    hemiSky: 0xc2ffe0,
+    hemiGround: 0x445c38,
+    hemiIntensity: 1.15,
+    fillColor: 0xffe9b5,
+    fillIntensity: 0.85,
+    envIntensity: 1.05,
+    moteColor: 0xbaffaa,
+    shaftColor: 0xffe89e,
+    shaftOpacity: 0.07,
+    speciesPool: [{ id: 'world_tree', w: 1.0 }],
+    bossSpecies: 'world_tree',
+    bossName: { zh: '太古世界之树', en: 'Prime World Tree' },
   },
 ];
 
@@ -519,6 +517,13 @@ export class ProgressionManager {
 
   get critWoodBonus() {
     return 1 + Math.floor(this.state.skills.sweetspot / 3);
+  }
+
+  /**
+   * Timber yield multiplier (Chainsaw gives 1.5× timber on EVERY felling & crit!).
+   */
+  get woodMultiplier() {
+    return this.currentAxe.woodMult || 1.0;
   }
 
   /**
@@ -659,9 +664,11 @@ export class ProgressionManager {
   addWood(amount) {
     const beforeAxe = this.canAffordNextAxe();
     const beforeSkill = this.canAffordAnySkill();
-    this.state.wood += Math.max(1, Math.round(amount));
+    const gained = Math.max(1, Math.round(amount * this.woodMultiplier));
+    this.state.wood += gained;
     this.save();
     return {
+      gained,
       justAffordedNextAxe: !beforeAxe && this.canAffordNextAxe(),
       justAffordedSkill: !beforeSkill && this.canAffordAnySkill(),
     };
@@ -672,13 +679,15 @@ export class ProgressionManager {
     const beforeSkill = this.canAffordAnySkill();
     const prevBiomeIdx = this.getBiomeIndexForTree(this.state.treesFelled);
     const wasBoss = this.isBossTree(this.state.treesFelled);
+    const gained = Math.max(1, Math.round(baseReward * this.woodMultiplier));
 
     this.state.treesFelled += 1;
-    this.state.wood += Math.max(1, Math.round(baseReward));
+    this.state.wood += gained;
 
     const nextBiomeIdx = this.getBiomeIndexForTree(this.state.treesFelled);
     this.save();
     return {
+      gained,
       justAffordedNextAxe: !beforeAffordable && this.canAffordNextAxe(),
       justAffordedSkill: !beforeSkill && this.canAffordAnySkill(),
       biomeChanged: nextBiomeIdx !== prevBiomeIdx,

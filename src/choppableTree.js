@@ -274,6 +274,28 @@ export const TREE_SPECIES = [
     whipAmp: 0.011,
     mass: 4.2,
   },
+  // === FINAL STAGE: THE COLOSSAL WORLD TREE (超大的世界之树!) ===
+  {
+    id: 'world_tree',
+    tier: 'world_tree',
+    materialType: 'wood',
+    minR: 1.35,
+    maxR: 1.52,
+    minH: 34.0,
+    maxH: 40.0,
+    minChops: 58,
+    maxChops: 72,
+    woodBase: 72,
+    barkKey: 'world_tree',
+    woodKey: 'world_tree',
+    canopyType: 'broadleaf',
+    leafColors: [0x6be888, 0xb8ff9e, 0xffe57f],
+    chipColor: 0xf7e49c,
+    barkChipColor: 0x5c4f38,
+    whipFreq: 1.55,
+    whipAmp: 0.018,
+    mass: 4.8,
+  },
 ];
 
 const SPECIES_BY_ID = Object.fromEntries(TREE_SPECIES.map((s) => [s.id, s]));
@@ -361,9 +383,11 @@ export class ChoppableTree {
     this.bossName = options.bossName || null;
     this.toughness = Math.max(1.0, Number(options.toughness) || 1.0);
 
-    const bossScale = this.isBoss ? 1.24 : 1.0;
-    this.radius = Math.min(0.84, THREE.MathUtils.lerp(species.minR, species.maxR, Math.random()) * bossScale);
-    this.height = THREE.MathUtils.lerp(species.minH, species.maxH, Math.random()) * (this.isBoss ? 1.15 : 1.0);
+    const isWorldTree = species.id === 'world_tree';
+    const bossScale = this.isBoss ? (isWorldTree ? 1.16 : 1.24) : 1.0;
+    const maxR = isWorldTree ? 1.76 : 0.84;
+    this.radius = Math.min(maxR, THREE.MathUtils.lerp(species.minR, species.maxR, Math.random()) * bossScale);
+    this.height = THREE.MathUtils.lerp(species.minH, species.maxH, Math.random()) * (this.isBoss ? 1.14 : 1.0);
 
     const baseChops = THREE.MathUtils.lerp(species.minChops, species.maxChops, Math.random());
     // Effective resistance scales gently with biome depth & boss status (upgraded axes cut straight through!)
@@ -518,14 +542,16 @@ export class ChoppableTree {
    */
   _trunkRadiusAt(y, theta) {
     const r0 = this.radius;
-    // Root buttress flare near ground
-    const rootT = Math.max(0, 1 - Math.max(0, y) / (0.85 + r0 * 1.1));
-    const lobes = Math.sin(theta * 5 + this.rootPhase) * 0.5 + 0.5;
-    const flare = rootT * rootT * (0.28 + 0.24 * lobes);
+    const isWT = this.species.id === 'world_tree';
+    // Deep cathedral buttress root flare for the colossal World Tree!
+    const rootSpan = isWT ? 2.8 : 0.85 + r0 * 1.1;
+    const rootT = Math.max(0, 1 - Math.max(0, y) / rootSpan);
+    const lobes = Math.sin(theta * (isWT ? 7 : 5) + this.rootPhase) * 0.5 + 0.5;
+    const flare = rootT * rootT * (isWT ? 0.34 + 0.28 * lobes : 0.28 + 0.24 * lobes);
 
     // Natural smooth upward taper
     const hFrac = THREE.MathUtils.clamp(y / this.height, 0, 1);
-    const taper = 1 - hFrac * 0.72;
+    const taper = 1 - hFrac * (isWT ? 0.62 : 0.72);
 
     // Subtle bark organic irregularity
     const organic =
@@ -564,6 +590,11 @@ export class ChoppableTree {
    */
   getStandDistance(aspect) {
     const portraitBoost = aspect < 0.8 ? THREE.MathUtils.lerp(1.45, 1.0, (aspect - 0.42) / 0.38) : 1.0;
+    if (this.species.id === 'world_tree') {
+      // Stand close enough to feel the awe of this colossal ~3m-wide trunk while still framing the whole cut!
+      const wtBoost = aspect < 0.8 ? THREE.MathUtils.lerp(1.26, 1.0, (aspect - 0.42) / 0.38) : 1.0;
+      return (2.55 + this.radius * 2.15) * THREE.MathUtils.clamp(wtBoost, 1.0, 1.28);
+    }
     const base = 1.95 + this.radius * 3.15;
     return base * THREE.MathUtils.clamp(portraitBoost, 1.0, 1.48);
   }
@@ -574,19 +605,23 @@ export class ChoppableTree {
    */
   _buildWeakSpotRing() {
     this.weakSpotGroup = new THREE.Group();
+    const isWT = this.species.id === 'world_tree';
     const isSpirit = this.species.id === 'spirit_titan';
-    const glowHex = isSpirit
-      ? 0x6ef7dc
-      : this.materialType === 'iron'
-        ? 0xff8a2b
-        : this.materialType === 'stone'
-          ? 0x7ce6f0
-          : this.isBoss
-            ? 0xffae38
-            : 0xffd97a;
+    const glowHex = isWT
+      ? 0x8cffb8
+      : isSpirit
+        ? 0x6ef7dc
+        : this.materialType === 'iron'
+          ? 0xff8a2b
+          : this.materialType === 'stone'
+            ? 0x7ce6f0
+            : this.isBoss
+              ? 0xffae38
+              : 0xffd97a;
 
     // Half-arc band hugging the target side (-X for left, +X for right) facing the player (+Z)
-    const arcGeo = new THREE.TorusGeometry(this.radius + 0.018, 0.014, 8, 20, Math.PI * 0.85);
+    const tubeR = isWT ? 0.026 : 0.014;
+    const arcGeo = new THREE.TorusGeometry(this.radius + 0.02, tubeR, 8, isWT ? 28 : 20, Math.PI * 0.85);
     this.weakSpotMat = new THREE.MeshBasicMaterial({
       color: glowHex,
       transparent: true,
@@ -850,7 +885,7 @@ export class ChoppableTree {
     const xMax = THREE.MathUtils.clamp(r - cut.dR, -r * 0.9, r * 0.9);
     const xCenter = (xMin + xMax) * 0.5;
     const zSpan = Math.sqrt(Math.max(0.01, r * r - xCenter * xCenter)) * 0.88;
-    const count = Math.round(8 + r * 20);
+    const count = Math.min(28, Math.round(8 + r * 20));
 
     const makeSplinter = (len, w, t) => {
       const geo = new THREE.ConeGeometry(w, len, 4);
@@ -1427,10 +1462,11 @@ export class ChoppableTree {
         );
       }
     } else {
-      // Broadleaf / Birch / Oak / Autumn Maple: rich woody primary + secondary limbs clothed in 3D botanical leaf clusters!
+      // Broadleaf / Birch / Oak / Autumn Maple / Colossal World Tree!
       const clusterBase = this.assets.foliageGeos.broadleafCluster;
-      const forkStartY = Math.max(3.35, h * 0.45);
-      const limbCount = sp.tier === 'small' ? 5 : 7;
+      const isWT = sp.id === 'world_tree';
+      const forkStartY = isWT ? Math.max(9.5, h * 0.36) : Math.max(3.35, h * 0.45);
+      const limbCount = isWT ? 9 : sp.tier === 'small' ? 5 : 7;
 
       for (let i = 0; i < limbCount; i++) {
         const frac = i / limbCount;

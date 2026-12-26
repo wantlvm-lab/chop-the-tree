@@ -601,7 +601,7 @@ function spawnNextTreeInQueue() {
   lastSpeciesId = species.id;
 
   const xOff =
-    spawnedCount === 0
+    spawnedCount === 0 || species.id === 'world_tree'
       ? 0
       : PROMO_MODE
         ? spawnedCount % 2 === 0
@@ -626,7 +626,10 @@ function spawnNextTreeInQueue() {
   treeQueue.push(tree);
   spawnedCount += 1;
 
-  const spacing = 8.4 + species.maxR * 4.5 + (PROMO_MODE ? 0.6 : Math.random() * 2.2);
+  const spacing =
+    species.id === 'world_tree'
+      ? 16.5 + species.maxR * 4.2
+      : 8.4 + species.maxR * 4.5 + (PROMO_MODE ? 0.6 : Math.random() * 2.2);
   nextSpawnZ -= spacing;
 }
 
@@ -694,7 +697,11 @@ function queueSmoothBiomeAhead(newBiome, nextTreeStart) {
   spawnedCount = 0;
   lastSpeciesId = null;
   if (activeTree) {
-    nextSpawnZ = activeTree.group.position.z - (8.4 + activeTree.species.maxR * 4.5 + 1.2);
+    const gap =
+      activeTree.species.id === 'world_tree'
+        ? 16.5 + activeTree.species.maxR * 4.2
+        : 8.4 + activeTree.species.maxR * 4.5 + 1.2;
+    nextSpawnZ = activeTree.group.position.z - gap;
   } else {
     nextSpawnZ = playerPos.z - 3.4;
   }
@@ -808,14 +815,14 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
     vfx.spawnCritBurst(info.impactWorld, info.blowDir, currentTier.sparkColor, true);
     if (!PROMO_MODE) {
       const bonus = prog.critWoodBonus;
-      const { justAffordedNextAxe, justAffordedSkill } = prog.addWood(bonus);
+      const { gained, justAffordedNextAxe, justAffordedSkill } = prog.addWood(bonus);
       const critLabel =
         info.materialType === 'iron'
           ? prog.t('ironCritWord')
           : info.materialType === 'stone'
             ? prog.t('stoneCritWord')
             : prog.t('critWord');
-      spawnFloatingPop(`${critLabel} +${bonus}`, info.impactWorld, 'crit');
+      spawnFloatingPop(`${critLabel} +${gained}`, info.impactWorld, 'crit');
       refreshHud();
       if (justAffordedNextAxe) notifyNextAxeReady();
       else if (justAffordedSkill) notifySkillUpgradeReady();
@@ -832,14 +839,15 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
     bufferedChop = null;
 
     if (!PROMO_MODE) {
-      if (info.isBoss) {
-        slowMoTimer = 0.28;
-        vfx.spawnCritBurst(info.impactWorld, info.blowDir, 0xffd378, true);
+      if (info.isBoss || activeTree?.species.id === 'world_tree') {
+        slowMoTimer = 0.32;
+        vfx.spawnCritBurst(info.impactWorld, info.blowDir, 0x9effa8, true);
       }
 
       const reward = info.woodReward;
-      const { justAffordedNextAxe, justAffordedSkill, biomeChanged, newBiome, blockedByLockedAxe } = prog.recordTreeFelled(reward);
-      spawnFloatingPop(`+${reward} ${prog.t('woodUnit')}`, info.impactWorld, 'timber');
+      const { gained, justAffordedNextAxe, justAffordedSkill, biomeChanged, newBiome, blockedByLockedAxe } = prog.recordTreeFelled(reward);
+      const multTag = prog.woodMultiplier > 1 ? ` (×${prog.woodMultiplier})` : '';
+      spawnFloatingPop(`+${gained} ${prog.t('woodUnit')}${multTag}`, info.impactWorld, 'timber');
       refreshHud();
       if (biomeChanged) {
         // Automatically transition into the next unlocked biome stretch cleanly!
@@ -1288,7 +1296,7 @@ function stepFrame(rawDt, elapsed) {
   );
 
   if (activeTree) {
-    const focusY = 1.28 + Math.min(0.28, activeTree.radius * 0.42);
+    const focusY = 1.28 + Math.min(0.62, activeTree.radius * 0.42);
     const baseAim = computeAimAngles(
       playerPos,
       activeTree.group.position.x,
@@ -1375,7 +1383,7 @@ async function init() {
   const initAim = computeAimAngles(
     playerPos,
     activeTree.group.position.x,
-    1.28 + Math.min(0.28, activeTree.radius * 0.42),
+    1.28 + Math.min(0.62, activeTree.radius * 0.42),
     activeTree.group.position.z
   );
   currentYaw = targetYaw = initAim.yaw;

@@ -488,6 +488,14 @@ export class ForestWorld {
       const k = v % 5 === 0 ? 'iron_forge' : v % 2 === 0 ? 'iron_cast' : 'iron_steel';
       bt.barkMesh.material = bm[k];
       bt.folMesh.material = fm[k];
+    } else if (theme === 'world_tree') {
+      if (v % 3 !== 0) {
+        bt.barkMesh.material = bm.world_tree;
+        bt.folMesh.material = fm.world_tree;
+      } else {
+        bt.barkMesh.material = bm.spirit;
+        bt.folMesh.material = fm.world_tree;
+      }
     } else if (theme === 'spirit') {
       if (v % 2 === 0) {
         bt.barkMesh.material = bm.spirit;

@@ -143,6 +143,8 @@ export async function loadGameAssets(renderer) {
     iron_cast: makeBarkMat(ironMetal, 0x9aa4ae, 1.5, 0.54, 0.88),
     iron_steel: makeBarkMat(ironMetal, 0xd4e2ee, 1.35, 0.36, 0.96),
     iron_forge: makeBarkMat(ironMetal, 0x7c726d, 1.65, 0.44, 0.92, 0x5c1a04, 0.34),
+    // Colossal World Tree ancient golden-emerald life-vein bark
+    world_tree: makeBarkMat(cedarBark, 0xcab892, 1.85, 0.88, 0.06, 0x265836, 0.34),
   };
 
   // Shared uniform driving gentle GPU wind flutter across ALL leaves in the forest
@@ -212,6 +214,8 @@ export async function loadGameAssets(renderer) {
     iron_cast: makeFoliageMat(coniferBough, 0x9eb0be, 0x26323d, 0.36, 0.86, 0.16, 0.14),
     iron_steel: makeFoliageMat(oakBough, 0xd2e2f0, 0x3a4c5e, 0.26, 0.92, 0.18, 0.16),
     iron_forge: makeFoliageMat(coniferBough, 0xd8a884, 0x9c3d0c, 0.32, 0.84, 0.16, 0.34),
+    // Radiant golden-emerald World Tree canopy boughs
+    world_tree: makeFoliageMat(birchBough, 0xd8ffda, 0x4db86e, 0.56, 0.0, 0.85, 0.36),
   };
 
   // Reusable 3D arched crossed-frond botanical cluster geometries (zero flat squares, zero green balls!)
@@ -340,6 +344,19 @@ export async function loadGameAssets(renderer) {
       emissiveHex: 0xd94e0c,
       emissiveIntensity: 0.85,
       style: 'iron',
+    }),
+    // Radiant golden-emerald astral rings inside the World Tree
+    world_tree: createHeartwoodMaterial({
+      sapwood: '#e8ffd2',
+      heartwood: '#ffd468',
+      ringDark: '#2f9660',
+      cambium: '#3a4a34',
+      aniso: maxAniso,
+      roughness: 0.62,
+      metalness: 0.08,
+      emissiveHex: 0x3d9958,
+      emissiveIntensity: 0.58,
+      style: 'wood',
     }),
   };
 
