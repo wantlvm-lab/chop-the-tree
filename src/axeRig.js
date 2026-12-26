@@ -343,9 +343,9 @@ export class FirstPersonAxe {
     trigger.rotation.x = 0.35;
     g.add(rearTop, rearBack, rearBottom, trigger);
 
-    // 6. Forward safety chain-brake shield
-    const brakeGuard = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.095, 0.014), rubberMat);
-    brakeGuard.position.set(0, 0.14, -0.105);
+    // 6. Forward safety chain-brake shield (compact so it never obstructs the cut sightline)
+    const brakeGuard = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.068, 0.013), rubberMat);
+    brakeGuard.position.set(0, 0.122, -0.105);
     brakeGuard.rotation.x = -0.35;
     g.add(brakeGuard);
 
@@ -357,10 +357,10 @@ export class FirstPersonAxe {
       g.add(dog);
     }
 
-    // 8. Long brushed-steel Guide Bar extending straight forward along -Z
-    this.chainBarLen = 0.54;
-    this.chainBarR = 0.042;
-    this.chainBarX = 0.048;
+    // 8. Long sleek brushed-steel Guide Bar extending straight forward along -Z
+    this.chainBarLen = 0.68;
+    this.chainBarR = 0.036;
+    this.chainBarX = 0.044;
     this.chainBarY = 0.005;
     this.chainBarZStart = -0.1;
 
@@ -408,6 +408,8 @@ export class FirstPersonAxe {
     g.add(this.chainTeethMesh);
     this._updateChainTeeth();
 
+    // Compact FPS scale so the orange engine sits cleanly in the lower corner while the bar reaches the trunk!
+    g.scale.setScalar(0.76);
     return g;
   }
 
@@ -553,30 +555,31 @@ export class FirstPersonAxe {
       rightImpact: this._makeSwingPose([0.06, -0.17, -0.58], -0.16, 0.04, -0.12, 'right'),
       rightFollow: this._makeSwingPose([-0.14, -0.22, -0.46], 0.18, 0.06, -0.1, 'right'),
 
-      // Chainsaw dedicated poses (bar points forward along -Z; rolls sideways horizontally to cut!)
+      // Chainsaw FPS poses: engine tucked in the lower corner, handlebar rolled OUTWARD toward screen edge,
+      // and spinning steel guide bar aimed dead-center INTO the carved V-notch with 100% clear sightline!
       csIdleRight: {
-        pos: new THREE.Vector3(0.28, -0.31, -0.44),
-        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.06, 0.3, -0.08, 'YXZ')),
+        pos: new THREE.Vector3(0.32, -0.32, -0.48),
+        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.09, 0.32, -0.22, 'YXZ')),
       },
       csIdleLeft: {
-        pos: new THREE.Vector3(-0.28, -0.31, -0.44),
-        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.06, -0.3, 0.08, 'YXZ')),
+        pos: new THREE.Vector3(-0.32, -0.32, -0.48),
+        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.09, -0.32, 0.22, 'YXZ')),
       },
       csSawRight: {
-        pos: new THREE.Vector3(0.22, -0.14, -0.58),
-        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.02, 0.42, 1.24, 'YXZ')),
+        pos: new THREE.Vector3(0.36, -0.26, -0.52),
+        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35, 0.43, -1.26, 'YXZ')),
       },
       csSawLeft: {
-        pos: new THREE.Vector3(-0.22, -0.14, -0.58),
-        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.02, -0.42, -1.24, 'YXZ')),
+        pos: new THREE.Vector3(-0.36, -0.26, -0.52),
+        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35, -0.43, 1.26, 'YXZ')),
       },
       csWindRight: {
-        pos: new THREE.Vector3(0.38, -0.22, -0.42),
-        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.04, 0.12, 1.15, 'YXZ')),
+        pos: new THREE.Vector3(0.43, -0.31, -0.46),
+        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.22, 0.2, -1.14, 'YXZ')),
       },
       csWindLeft: {
-        pos: new THREE.Vector3(-0.38, -0.22, -0.42),
-        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.04, -0.12, -1.15, 'YXZ')),
+        pos: new THREE.Vector3(-0.43, -0.31, -0.46),
+        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.22, -0.2, 1.14, 'YXZ')),
       },
     };
   }
@@ -631,18 +634,20 @@ export class FirstPersonAxe {
   }
 
   _applyHeightOffset(basePose, portraitXScale, outPos, outQuat, applyXScale = false) {
-    const hShiftY = this.swingHeightNorm * 0.21;
+    const hShiftY = this.swingHeightNorm * (this.isChainsaw ? 0.11 : 0.21);
+    const xScale = this.isChainsaw ? (portraitXScale < 1 ? 0.72 : 1.0) : portraitXScale;
     outPos.set(
-      applyXScale ? basePose.pos.x * portraitXScale : basePose.pos.x,
+      applyXScale ? basePose.pos.x * xScale : basePose.pos.x,
       basePose.pos.y + hShiftY,
       basePose.pos.z
     );
-    this._elevQuat.setFromAxisAngle(this._xAxis, this.swingHeightNorm * 0.22);
+    this._elevQuat.setFromAxisAngle(this._xAxis, this.swingHeightNorm * (this.isChainsaw ? 0.17 : 0.22));
     outQuat.multiplyQuaternions(this._elevQuat, basePose.quat);
   }
 
   update(dt, elapsed, isPortrait = false) {
     const portraitXScale = isPortrait ? 0.62 : 1.0;
+    const csXScale = isPortrait ? 0.72 : 1.0;
 
     if (this.forgePulse > 0) {
       this.forgePulse = Math.max(0, this.forgePulse - dt * 2.2);
@@ -656,20 +661,20 @@ export class FirstPersonAxe {
       this._updateChainTeeth();
     }
 
-    // Continuous Chainsaw Sawing pose: drives guide bar deep into trunk & vibrates at 2-stroke RPM!
+    // Continuous Chainsaw Sawing pose: engine tucked down-side, spinning steel bar clearly visible biting into notch!
     if (this.isChainsaw && this.chainsawSawing) {
       const base = this.chainsawSide === 'left' ? this.poses.csSawLeft : this.poses.csSawRight;
-      const hShiftY = this.chainsawHeightNorm * 0.22;
-      const vibX = Math.sin(elapsed * 255) * 0.0085;
-      const vibY = Math.cos(elapsed * 215) * 0.0075;
-      const pushZ = Math.sin(elapsed * 26) * 0.018;
+      const hShiftY = this.chainsawHeightNorm * 0.11;
+      const vibX = Math.sin(elapsed * 255) * 0.0065;
+      const vibY = Math.cos(elapsed * 215) * 0.0055;
+      const pushZ = Math.sin(elapsed * 26) * 0.015;
 
       this._targetPos.set(
-        base.pos.x * portraitXScale + vibX,
+        base.pos.x * csXScale + vibX,
         base.pos.y + hShiftY + vibY,
         base.pos.z + pushZ
       );
-      this._elevQuat.setFromAxisAngle(this._xAxis, this.chainsawHeightNorm * 0.2);
+      this._elevQuat.setFromAxisAngle(this._xAxis, this.chainsawHeightNorm * 0.17);
       this._targetQuat.multiplyQuaternions(this._elevQuat, base.quat);
 
       const k = 1 - Math.exp(-20 * dt);
@@ -690,9 +695,10 @@ export class FirstPersonAxe {
         : this.restSide === 'right'
           ? this.poses.idleRight
           : this.poses.idleLeft;
+      const xScale = this.isChainsaw ? csXScale : portraitXScale;
       const breathY = Math.sin(elapsed * 2.1) * 0.008;
       const breathX = Math.cos(elapsed * 1.05) * 0.006;
-      const engineIdleVib = this.isChainsaw ? Math.sin(elapsed * 92) * 0.0024 : 0;
+      const engineIdleVib = this.isChainsaw ? Math.sin(elapsed * 92) * 0.0022 : 0;
 
       const walkX = Math.sin(this.walkBobPhase) * 0.022 * this.walkBobAmp;
       const walkY = Math.abs(Math.cos(this.walkBobPhase)) * 0.026 * this.walkBobAmp;
@@ -701,7 +707,7 @@ export class FirstPersonAxe {
       const forgeLift = Math.sin(this.forgePulse * Math.PI) * 0.11;
 
       this._targetPos.set(
-        base.pos.x * portraitXScale + breathX + walkX + dragShift + engineIdleVib,
+        base.pos.x * xScale + breathX + walkX + dragShift + engineIdleVib,
         base.pos.y + breathY - walkY + forgeLift + engineIdleVib * 0.7,
         base.pos.z - forgeLift * 0.35
       );
@@ -826,7 +832,8 @@ export class FirstPersonAxe {
         : this.restSide === 'right'
           ? this.poses.idleRight
           : this.poses.idleLeft;
-      this._targetPos.set(rest.pos.x * portraitXScale, rest.pos.y, rest.pos.z);
+      const restXScale = this.isChainsaw ? csXScale : portraitXScale;
+      this._targetPos.set(rest.pos.x * restXScale, rest.pos.y, rest.pos.z);
 
       const pullArc = Math.sin(t * Math.PI) * 0.075;
       const pullDir = this.swingSide === 'left' ? -1 : 1;
