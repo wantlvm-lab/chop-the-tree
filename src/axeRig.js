@@ -555,31 +555,22 @@ export class FirstPersonAxe {
       rightImpact: this._makeSwingPose([0.06, -0.17, -0.58], -0.16, 0.04, -0.12, 'right'),
       rightFollow: this._makeSwingPose([-0.14, -0.22, -0.46], 0.18, 0.06, -0.1, 'right'),
 
-      // Chainsaw FPS poses: engine tucked in the lower corner, handlebar rolled OUTWARD toward screen edge,
-      // and spinning steel guide bar aimed dead-center INTO the carved V-notch with 100% clear sightline!
+      // Chainsaw FPS poses: held ALREADY horizontally ready so engaging throttle is a pure forward push-in (NEVER an axe swing!)
       csIdleRight: {
-        pos: new THREE.Vector3(0.32, -0.32, -0.48),
-        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.09, 0.32, -0.22, 'YXZ')),
+        pos: new THREE.Vector3(0.42, -0.32, -0.36),
+        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.24, 0.34, -1.06, 'YXZ')),
       },
       csIdleLeft: {
-        pos: new THREE.Vector3(-0.32, -0.32, -0.48),
-        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.09, -0.32, 0.22, 'YXZ')),
+        pos: new THREE.Vector3(-0.42, -0.32, -0.36),
+        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.24, -0.34, 1.06, 'YXZ')),
       },
       csSawRight: {
         pos: new THREE.Vector3(0.36, -0.26, -0.52),
-        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35, 0.43, -1.26, 'YXZ')),
+        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35, 0.43, -1.2, 'YXZ')),
       },
       csSawLeft: {
         pos: new THREE.Vector3(-0.36, -0.26, -0.52),
-        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35, -0.43, 1.26, 'YXZ')),
-      },
-      csWindRight: {
-        pos: new THREE.Vector3(0.43, -0.31, -0.46),
-        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.22, 0.2, -1.14, 'YXZ')),
-      },
-      csWindLeft: {
-        pos: new THREE.Vector3(-0.43, -0.31, -0.46),
-        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.22, -0.2, 1.14, 'YXZ')),
+        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35, -0.43, 1.2, 'YXZ')),
       },
     };
   }
@@ -620,6 +611,7 @@ export class FirstPersonAxe {
   }
 
   startSwing(side, biteDuration = 0.046, heightNorm = 0, speedMult = 1.0, onImpact = null) {
+    if (this.isChainsaw) return;
     this.swingSide = side;
     this.swingHeightNorm = THREE.MathUtils.clamp(heightNorm, -1.0, 1.15);
     this.swingSpeed = THREE.MathUtils.clamp(speedMult, 0.85, 2.2);
@@ -661,26 +653,28 @@ export class FirstPersonAxe {
       this._updateChainTeeth();
     }
 
-    // Continuous Chainsaw Sawing pose: engine tucked down-side, spinning steel bar clearly visible biting into notch!
+    // Continuous Chainsaw Sawing pose: pure forward push-in + high-RPM vibration (dips smoothly underneath when switching sides!)
     if (this.isChainsaw && this.chainsawSawing) {
       const base = this.chainsawSide === 'left' ? this.poses.csSawLeft : this.poses.csSawRight;
       const hShiftY = this.chainsawHeightNorm * 0.11;
-      const vibX = Math.sin(elapsed * 255) * 0.0065;
-      const vibY = Math.cos(elapsed * 215) * 0.0055;
-      const pushZ = Math.sin(elapsed * 26) * 0.015;
+      const vibX = Math.sin(elapsed * 265) * 0.0055;
+      const vibY = Math.cos(elapsed * 225) * 0.0048;
+      const pushZ = Math.sin(elapsed * 28) * 0.014;
+      const targetX = base.pos.x * csXScale;
+      const crossDipY = Math.min(0.14, Math.abs(this._curPos.x - targetX) * 0.35);
 
       this._targetPos.set(
-        base.pos.x * csXScale + vibX,
-        base.pos.y + hShiftY + vibY,
+        targetX + vibX,
+        base.pos.y + hShiftY - crossDipY + vibY,
         base.pos.z + pushZ
       );
       this._elevQuat.setFromAxisAngle(this._xAxis, this.chainsawHeightNorm * 0.17);
       this._targetQuat.multiplyQuaternions(this._elevQuat, base.quat);
 
-      const k = 1 - Math.exp(-20 * dt);
+      const k = 1 - Math.exp(-18 * dt);
       this._curPos.lerp(this._targetPos, k);
       this._curQuat.slerp(this._targetQuat, k);
-      this.slashMat.opacity = THREE.MathUtils.damp(this.slashMat.opacity, 0, 22, dt);
+      this.slashMat.opacity = 0;
 
       this.root.position.copy(this._curPos);
       this.root.quaternion.copy(this._curQuat);

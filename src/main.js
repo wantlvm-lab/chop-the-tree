@@ -401,9 +401,13 @@ let sawTickTimer = 0;
 let chainsawBurstTimer = 0;
 let chainsawBurstSide = 'right';
 let chainsawBurstHitY = 1.04;
+let chainsawTriggerDown = false;
 
 function stopChainsawSawing(clearBurst = true) {
-  if (clearBurst) chainsawBurstTimer = 0;
+  if (clearBurst) {
+    chainsawBurstTimer = 0;
+    chainsawTriggerDown = false;
+  }
   if (isChainsawSawingNow) {
     isChainsawSawingNow = false;
     sawTickTimer = 0;
@@ -827,6 +831,28 @@ canvas.addEventListener('pointerdown', (e) => {
   hasSwiped = false;
   isLongPressing = false;
   lastSwipeDir = 0;
+
+  // Chainsaw responds INSTANTLY on finger-down like squeezing a real throttle trigger!
+  if (prog.currentAxe.isChainsaw) {
+    if (gamePhase === 'watching_fall' && treeHasCrashed && fallWatchTimer > 0.35) {
+      advanceToNextTree();
+    } else if (gamePhase === 'chopping' && activeTree && !activeTree.severed) {
+      chainsawTriggerDown = true;
+      chainsawBurstTimer = 0.24;
+      chainsawBurstSide = e.clientX < window.innerWidth * 0.5 ? 'left' : 'right';
+      chainsawBurstHitY = screenYToTrunkHitY(e.clientY);
+      if (!isChainsawSawingNow) {
+        sawTickTimer = 0.085;
+      }
+      totalSwingsEver += 1;
+      if (totalSwingsEver === 2 && swipeHint && !PROMO_MODE) {
+        swipeHintLabel.textContent = prog.t('hintKnot');
+      } else if (totalSwingsEver >= 4 && swipeHint && !swipeHint.classList.contains('hidden')) {
+        swipeHint.classList.add('hidden');
+      }
+    }
+  }
+
   try {
     canvas.setPointerCapture(e.pointerId);
   } catch {
@@ -838,6 +864,15 @@ canvas.addEventListener('pointermove', (e) => {
   if (drawerOpen || !pointerActive || e.pointerId !== pointerId) return;
   currentX = e.clientX;
   currentY = e.clientY;
+
+  // When Chainsaw is equipped, finger movement directly guides the live roaring saw bar (no axe swipe triggers!)
+  if (prog.currentAxe.isChainsaw) {
+    if (chainsawTriggerDown) {
+      chainsawBurstSide = e.clientX < window.innerWidth * 0.5 ? 'left' : 'right';
+      chainsawBurstHitY = screenYToTrunkHitY(e.clientY);
+    }
+    return;
+  }
 
   if (isLongPressing) return;
 
@@ -887,7 +922,13 @@ function handlePointerEnd(e) {
   const dy = e.clientY - startY;
 
   const wasLongPressing = isLongPressing;
-  if (!drawerOpen && !hasSwiped && !isLongPressing && elapsedMs < 340 && Math.hypot(dx, dy) < SWIPE_THRESHOLD) {
+  if (prog.currentAxe.isChainsaw) {
+    // Smooth coast-down grace window (0.22s): rapid taps stay locked seamlessly in the cut without recoiling!
+    chainsawTriggerDown = false;
+    if (isChainsawSawingNow && gamePhase === 'chopping' && activeTree && !activeTree.severed) {
+      chainsawBurstTimer = Math.max(chainsawBurstTimer, 0.22);
+    }
+  } else if (!drawerOpen && !hasSwiped && !isLongPressing && elapsedMs < 340 && Math.hypot(dx, dy) < SWIPE_THRESHOLD) {
     const side = e.clientX < window.innerWidth * 0.5 ? 'left' : 'right';
     const hitY = screenYToTrunkHitY(e.clientY);
     requestChop(side, hitY);
@@ -896,7 +937,7 @@ function handlePointerEnd(e) {
   pointerActive = false;
   pointerId = null;
   isLongPressing = false;
-  if (wasLongPressing) {
+  if (wasLongPressing && !prog.currentAxe.isChainsaw) {
     stopChainsawSawing(true);
   }
   if (axe) axe.setDragPreview(0);
@@ -1008,15 +1049,30 @@ function stepFrame(rawDt, elapsed) {
     assets.foliageWindUniform.value = elapsed;
   }
 
-  // Long-press continuous chopping OR real-time roaring Chainsaw continuous sawing!
+  // Long-press continuous chopping OR instant-throttle Chainsaw live sawing!
   const chainsawEquipped = Boolean(prog.currentAxe.isChainsaw);
   let wantsContinuousSaw = false;
   let sawSide = 'right';
   let sawHitY = 1.04;
 
-  if (!drawerOpen && pointerActive && !hasSwiped) {
-    const holdDelay = chainsawEquipped ? 130 : LONG_PRESS_MS;
-    if (!isLongPressing && performance.now() - startTime >= holdDelay) {
+  if (chainsawEquipped) {
+    if (!drawerOpen && (chainsawTriggerDown || pointerActive) && gamePhase === 'chopping' && activeTree && !activeTree.severed) {
+      wantsContinuousSaw = true;
+      sawSide = currentX < window.innerWidth * 0.5 ? 'left' : 'right';
+      sawHitY = screenYToTrunkHitY(currentY);
+      chainsawBurstSide = sawSide;
+      chainsawBurstHitY = sawHitY;
+    } else if (!drawerOpen && heldKeySide && gamePhase === 'chopping' && activeTree && !activeTree.severed) {
+      wantsContinuousSaw = true;
+      sawSide = heldKeySide === 'alt' ? 'right' : heldKeySide;
+      sawHitY = 1.04;
+      chainsawBurstSide = sawSide;
+      chainsawBurstHitY = sawHitY;
+    } else if (!drawerOpen && pointerActive && gamePhase === 'watching_fall' && treeHasCrashed && fallWatchTimer > 0.5) {
+      advanceToNextTree();
+    }
+  } else if (!drawerOpen && pointerActive && !hasSwiped) {
+    if (!isLongPressing && performance.now() - startTime >= LONG_PRESS_MS) {
       isLongPressing = true;
       if (axe) axe.setDragPreview(0);
     }
@@ -1024,29 +1080,19 @@ function stepFrame(rawDt, elapsed) {
       const holdSide = currentX < window.innerWidth * 0.5 ? 'left' : 'right';
       const holdHitY = screenYToTrunkHitY(currentY);
       if (gamePhase === 'chopping' && activeTree && !activeTree.severed) {
-        if (chainsawEquipped) {
-          wantsContinuousSaw = true;
-          sawSide = holdSide;
-          sawHitY = holdHitY;
-        } else if (axe && !axe.isSwinging) {
+        if (axe && !axe.isSwinging) {
           executeChop(holdSide, holdHitY);
         }
       } else if (gamePhase === 'watching_fall' && treeHasCrashed && fallWatchTimer > 0.5) {
         advanceToNextTree();
       }
     }
-  } else if (!drawerOpen && heldKeySide && gamePhase === 'chopping' && activeTree && !activeTree.severed) {
-    if (chainsawEquipped) {
-      wantsContinuousSaw = true;
-      sawSide = heldKeySide === 'alt' ? 'right' : heldKeySide;
-      sawHitY = 1.04;
-    } else if (axe && !axe.isSwinging) {
-      const kSide =
-        heldKeySide === 'alt'
-          ? (lastAltSide = lastAltSide === 'left' ? 'right' : 'left')
-          : heldKeySide;
-      executeChop(kSide, 1.04);
-    }
+  } else if (!drawerOpen && heldKeySide && gamePhase === 'chopping' && activeTree && !activeTree.severed && axe && !axe.isSwinging) {
+    const kSide =
+      heldKeySide === 'alt'
+        ? (lastAltSide = lastAltSide === 'left' ? 'right' : 'left')
+        : heldKeySide;
+    executeChop(kSide, 1.04);
   }
 
   // Tick active Chainsaw tap/swipe thrust-burst timer
