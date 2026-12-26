@@ -272,6 +272,59 @@ body {
   height: 19px;
 }
 
+/* First-time animated arrow pointing directly at the Forge button */
+#first-axe-arrow {
+  position: fixed;
+  top: calc(max(12px, env(safe-area-inset-top)) + 50px);
+  right: max(46px, calc(env(safe-area-inset-right) + 46px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  z-index: 12;
+}
+
+#first-axe-arrow[hidden] {
+  display: none;
+}
+
+#first-axe-arrow .arrow-pointer {
+  width: 28px;
+  height: 28px;
+  margin-right: 26px;
+  color: #ffcf5c;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.72));
+  animation: arrowBounce 1.05s ease-in-out infinite;
+}
+
+#first-axe-arrow .arrow-pointer svg {
+  width: 100%;
+  height: 100%;
+}
+
+#first-axe-arrow-text {
+  padding: 8px 13px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(54, 39, 14, 0.94) 0%, rgba(30, 22, 10, 0.95) 100%);
+  border: 1.5px solid #ffd266;
+  color: #fff6dc;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  max-width: 72vw;
+  text-align: right;
+}
+
+@keyframes arrowBounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(6px); }
+}
+
 /* Ephemeral Biome / Boss Milestone Banner */
 #milestone-banner {
   position: fixed;
@@ -500,6 +553,16 @@ body {
   background: rgba(235, 198, 118, 0.15);
 }
 
+.biome-chip.locked {
+  opacity: 0.46;
+  cursor: default;
+  border-style: dashed;
+}
+
+.biome-chip:disabled:active {
+  transform: none;
+}
+
 .biome-chip-top {
   width: 100%;
   display: flex;
@@ -539,6 +602,11 @@ body {
 .upgrade-card.equipped {
   border-color: rgba(235, 198, 118, 0.65);
   background: rgba(235, 198, 118, 0.12);
+}
+
+.upgrade-card.next-ready {
+  border-color: rgba(255, 206, 92, 0.85);
+  background: rgba(255, 194, 72, 0.14);
 }
 
 .upgrade-card.locked {

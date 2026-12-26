@@ -23,12 +23,18 @@ export const TEXT = {
     forgeTitle: '伐木工坊',
     woodUnit: '木材',
     treesFelled: '已伐',
-    axeSection: '工具进化（终极电锯）',
+    axeSection: '工具进化（买新斧解锁新区域）',
     skillsSection: '手感强化',
-    biomesSection: '林区前往（石林/铁林极耐砍）',
+    biomesSection: '林区进度（需购买对应斧头解锁）',
     owned: '当前装备',
     currentBiomeTag: '当前',
     travel: '前往',
+    lockedNeed: (axeName) => `🔒 需购买【${axeName}】`,
+    firstAxeArrow: '木头够了！点这里买新斧头解锁新区域',
+    readyForgeKicker: '木头够了 · 可锻造新斧头',
+    readyForgeSub: (axeName, biomeName) => `购买【${axeName}】解锁 ${biomeName}`,
+    unlockComboKicker: '锻造成功 · 解锁新难度区域',
+    unlockComboTitle: (biomeName) => `踏入 ${biomeName}`,
     maxed: '已满级',
     upgrade: '升级',
     forge: '锻造',
@@ -53,12 +59,18 @@ export const TEXT = {
     forgeTitle: 'Woodcutter Forge',
     woodUnit: 'Timber',
     treesFelled: 'Felled',
-    axeSection: 'Tool Evolution (Final: Chainsaw)',
+    axeSection: 'Tool Evolution (Unlocks New Regions)',
     skillsSection: 'Chopping Craft',
-    biomesSection: 'Forest Biomes (Stone & Iron = Extra Tough)',
+    biomesSection: 'Forest Regions (Buy Next Axe to Unlock)',
     owned: 'Equipped',
     currentBiomeTag: 'Here',
     travel: 'Go',
+    lockedNeed: (axeName) => `🔒 Requires ${axeName}`,
+    firstAxeArrow: 'Enough timber! Forge new axe to unlock next zone',
+    readyForgeKicker: 'New Axe Ready!',
+    readyForgeSub: (axeName, biomeName) => `Forge ${axeName} → Unlock ${biomeName}`,
+    unlockComboKicker: 'Axe Forged · New Region Unlocked',
+    unlockComboTitle: (biomeName) => `Entering ${biomeName}`,
     maxed: 'MAX',
     upgrade: 'Upgrade',
     forge: 'Forge',
@@ -95,7 +107,7 @@ export const AXE_TIERS = [
   {
     id: 'steel',
     name: { zh: '精钢猎斧', en: 'Forged Steel Axe' },
-    desc: { zh: '镜面冷钢利刃，切入更深更快', en: 'Mirror-honed steel, 1.45× bite & faster swing' },
+    desc: { zh: '镜面冷钢利刃 1.45× · 解锁【琥珀枫谷】', en: '1.45× cleave · Unlocks Golden Autumn Valley' },
     cost: 18,
     power: 1.45,
     speed: 1.1,
@@ -106,7 +118,7 @@ export const AXE_TIERS = [
   {
     id: 'twinbit',
     name: { zh: '双刃伐木战斧', en: 'Twin-Bit Lumber Axe' },
-    desc: { zh: '经典北美双面重刃，轻松破开磐石树干', en: 'Double-bit steel head, 2.25× cleave (great vs Stone)' },
+    desc: { zh: '北美双面重刃 2.25× · 解锁【暮色巨杉林】', en: '2.25× cleave · Unlocks Twilight Redwood Grove' },
     cost: 75,
     power: 2.25,
     speed: 1.18,
@@ -117,7 +129,7 @@ export const AXE_TIERS = [
   {
     id: 'sunforged',
     name: { zh: '熔金秘钢斧', en: 'Sunforged Gold Axe' },
-    desc: { zh: '黑曜锻钢嵌炽金刃纹，可硬撼铸铁巨林', en: 'Obsidian & molten gold, 3.55× cleave (melts Iron)' },
+    desc: { zh: '黑曜炽金重刃 3.55× · 解锁【磐石石林】', en: '3.55× cleave · Unlocks Petrified Stone Forest' },
     cost: 240,
     power: 3.55,
     speed: 1.28,
@@ -128,7 +140,7 @@ export const AXE_TIERS = [
   {
     id: 'celestial',
     name: { zh: '苍穹星陨巨斧', en: 'Celestial Relic Axe' },
-    desc: { zh: '翡翠星辉圣刃，横扫铁林与千年神木', en: 'Luminous emerald relic, 5.6× mythic cleave' },
+    desc: { zh: '翡翠星辉圣刃 5.6× · 解锁【铸铁巨林】', en: '5.6× cleave · Unlocks Forged Iron Forest' },
     cost: 680,
     power: 5.6,
     speed: 1.4,
@@ -139,7 +151,7 @@ export const AXE_TIERS = [
   {
     id: 'chainsaw',
     name: { zh: '狂暴工业电锯', en: 'Heavy Timber Chainsaw' },
-    desc: { zh: '终极双冲程链锯！长按持续高速锯断铁树与巨木', en: 'Ultimate 2-stroke chainsaw! Hold to shred Wood, Stone & Iron' },
+    desc: { zh: '终极双冲程链锯 · 解锁【月影圣木林】', en: 'Ultimate 2-stroke chainsaw · Unlocks Moonlit Spirit Woods' },
     cost: 1500,
     power: 2.35,
     speed: 1.45,
@@ -251,7 +263,41 @@ export const BIOMES = [
     bossName: { zh: '赤炎巨枫', en: 'Crimson Colossus' },
   },
   {
+    id: 'twilight_redwood',
+    requiredAxeTier: 2,
+    forestTheme: 'wood',
+    hardnessTag: { zh: '巨木 · 极厚', en: 'Giant · Thick' },
+    swatch: '#a65c52',
+    name: { zh: '暮色巨杉林', en: 'Twilight Redwood Grove' },
+    skyTop: 0x2c3663,
+    skyMid: 0x8e5d7a,
+    skyHorizon: 0xe08d6e,
+    fogColor: 0x7b5c6e,
+    fogDensity: 0.03,
+    sunColor: 0xff9d6e,
+    sunIntensity: 2.85,
+    sunPos: [-22, 11, -18],
+    hemiSky: 0xc29ad8,
+    hemiGround: 0x4a3832,
+    hemiIntensity: 0.94,
+    fillColor: 0xffbfa3,
+    fillIntensity: 0.62,
+    envIntensity: 0.78,
+    moteColor: 0xffc56e,
+    shaftColor: 0xffa878,
+    shaftOpacity: 0.052,
+    speciesPool: [
+      { id: 'tall_cedar', w: 0.36 },
+      { id: 'ancient_redwood', w: 0.44 },
+      { id: 'woodland_oak', w: 0.1 },
+      { id: 'autumn_maple', w: 0.1 },
+    ],
+    bossSpecies: 'ancient_redwood',
+    bossName: { zh: '千年红杉王', en: 'Millennium Redwood' },
+  },
+  {
     id: 'stone_forest',
+    requiredAxeTier: 3,
     forestTheme: 'stone',
     hardnessTag: { zh: '石头 · 耐砍×3', en: 'Stone · 3× Tough' },
     swatch: '#90aab0',
@@ -283,6 +329,7 @@ export const BIOMES = [
   },
   {
     id: 'iron_forest',
+    requiredAxeTier: 4,
     forestTheme: 'iron',
     hardnessTag: { zh: '钢铁 · 耐砍×5', en: 'Iron · 5× Tough' },
     swatch: '#c4834b',
@@ -313,41 +360,10 @@ export const BIOMES = [
     bossName: { zh: '熔心黑铁巨木', en: 'Molten Iron Titan' },
   },
   {
-    id: 'twilight_redwood',
-    forestTheme: 'wood',
-    hardnessTag: { zh: '巨木 · 极厚', en: 'Giant · Thick' },
-    swatch: '#a65c52',
-    name: { zh: '暮色巨杉林', en: 'Twilight Redwood Grove' },
-    skyTop: 0x2c3663,
-    skyMid: 0x8e5d7a,
-    skyHorizon: 0xe08d6e,
-    fogColor: 0x7b5c6e,
-    fogDensity: 0.03,
-    sunColor: 0xff9d6e,
-    sunIntensity: 2.85,
-    sunPos: [-22, 11, -18],
-    hemiSky: 0xc29ad8,
-    hemiGround: 0x4a3832,
-    hemiIntensity: 0.94,
-    fillColor: 0xffbfa3,
-    fillIntensity: 0.62,
-    envIntensity: 0.78,
-    moteColor: 0xffc56e,
-    shaftColor: 0xffa878,
-    shaftOpacity: 0.052,
-    speciesPool: [
-      { id: 'tall_cedar', w: 0.36 },
-      { id: 'ancient_redwood', w: 0.42 },
-      { id: 'woodland_oak', w: 0.12 },
-      { id: 'autumn_maple', w: 0.1 },
-    ],
-    bossSpecies: 'ancient_redwood',
-    bossName: { zh: '千年红杉王', en: 'Millennium Redwood' },
-  },
-  {
     id: 'moonlit_spirit',
+    requiredAxeTier: 5,
     forestTheme: 'spirit',
-    hardnessTag: { zh: '神木 · 巅峰', en: 'Mythic · Peak' },
+    hardnessTag: { zh: '神木铁石 · 巅峰', en: 'Mythic · Peak' },
     swatch: '#52e0c4',
     name: { zh: '月影圣木林', en: 'Moonlit Spirit Woods' },
     skyTop: 0x0b162b,
@@ -368,10 +384,10 @@ export const BIOMES = [
     shaftColor: 0x8ae8ff,
     shaftOpacity: 0.048,
     speciesPool: [
-      { id: 'spirit_titan', w: 0.35 },
-      { id: 'quartz_colossus', w: 0.25 },
-      { id: 'steel_spire', w: 0.22 },
-      { id: 'ancient_redwood', w: 0.18 },
+      { id: 'spirit_titan', w: 0.34 },
+      { id: 'iron_titan', w: 0.24 },
+      { id: 'quartz_colossus', w: 0.24 },
+      { id: 'steel_spire', w: 0.18 },
     ],
     bossSpecies: 'spirit_titan',
     bossName: { zh: '月髓圣木', en: 'Spirit Heartwood Titan' },
@@ -388,8 +404,8 @@ export class ProgressionManager {
     return {
       wood: 0,
       treesFelled: 0,
-      biomeOffset: 0,
-      unlockedAxeTier: 0, // highest forged axe index (0..4)
+      currentBiomeIdx: 0,
+      unlockedAxeTier: 0, // highest forged tool index (0..5); strictly gates Biome 0..5!
       equippedAxeTier: 0,
       skills: {
         sharpness: 0,
@@ -404,12 +420,16 @@ export class ProgressionManager {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return this._defaultState();
       const p = JSON.parse(raw);
+      const unlockedAxeTier = Math.min(AXE_TIERS.length - 1, Math.max(0, Number(p.unlockedAxeTier) || 0));
+      const savedBiome = Number.isFinite(Number(p.currentBiomeIdx))
+        ? Number(p.currentBiomeIdx)
+        : unlockedAxeTier;
       return {
         wood: Math.max(0, Number(p.wood) || 0),
         treesFelled: Math.max(0, Number(p.treesFelled) || 0),
-        biomeOffset: ((Number(p.biomeOffset) || 0) % BIOMES.length + BIOMES.length) % BIOMES.length,
-        unlockedAxeTier: Math.min(AXE_TIERS.length - 1, Math.max(0, Number(p.unlockedAxeTier) || 0)),
-        equippedAxeTier: Math.min(AXE_TIERS.length - 1, Math.max(0, Number(p.equippedAxeTier) || 0)),
+        currentBiomeIdx: Math.min(unlockedAxeTier, Math.max(0, savedBiome)),
+        unlockedAxeTier,
+        equippedAxeTier: Math.min(unlockedAxeTier, Math.max(0, Number(p.equippedAxeTier) || 0)),
         skills: {
           sharpness: Math.min(10, Math.max(0, Number(p.skills?.sharpness) || 0)),
           tempo: Math.min(8, Math.max(0, Number(p.skills?.tempo) || 0)),
@@ -478,46 +498,73 @@ export class ProgressionManager {
   }
 
   /**
-   * Current biome smoothly cycles every TREES_PER_BIOME (4) trees, offsettable by Biome Travel!
+   * Each Biome (0..5) is strictly gated behind owning the corresponding Axe Tier (0..5)!
    */
-  getBiomeIndexForTree(treeNumber) {
-    const base = Math.floor(treeNumber / TREES_PER_BIOME);
-    return ((base + this.state.biomeOffset) % BIOMES.length + BIOMES.length) % BIOMES.length;
+  isBiomeUnlocked(idx) {
+    return idx >= 0 && idx < BIOMES.length && idx <= this.state.unlockedAxeTier;
   }
 
-  getBiomeForTree(treeNumber) {
-    return BIOMES[this.getBiomeIndexForTree(treeNumber)];
+  getBiomeIndexForTree(_treeNumber) {
+    return this.state.currentBiomeIdx;
+  }
+
+  getBiomeForTree(_treeNumber) {
+    return BIOMES[this.state.currentBiomeIdx] || BIOMES[0];
   }
 
   get currentBiome() {
-    return this.getBiomeForTree(this.state.treesFelled);
+    return BIOMES[this.state.currentBiomeIdx] || BIOMES[0];
+  }
+
+  get nextAxeToBuy() {
+    const nextIdx = this.state.unlockedAxeTier + 1;
+    return nextIdx < AXE_TIERS.length ? AXE_TIERS[nextIdx] : null;
+  }
+
+  get nextLockedBiome() {
+    const nextIdx = this.state.unlockedAxeTier + 1;
+    return nextIdx < BIOMES.length ? BIOMES[nextIdx] : null;
+  }
+
+  canAffordNextAxe() {
+    const next = this.nextAxeToBuy;
+    return Boolean(next && this.state.wood >= next.cost);
   }
 
   /**
-   * Jumps the player cleanly to any Biome (e.g. Stone Forest or Iron Forest!) while keeping
-   * natural forward progression active after completing it.
+   * Shows the animated arrow hint pointing to Forge if player has NEVER bought a new axe yet
+   * and now has enough timber to forge their first upgrade!
    */
-  travelToBiome(targetIdx) {
+  needsFirstAxeArrow() {
+    return this.state.unlockedAxeTier === 0 && this.canAffordNextAxe();
+  }
+
+  /**
+   * Travels to an UNLOCKED biome (or force-unlocks ONLY for explicit URL demo links).
+   */
+  travelToBiome(targetIdx, forceUnlock = false) {
     if (targetIdx < 0 || targetIdx >= BIOMES.length) return null;
-    const base = Math.floor(this.state.treesFelled / TREES_PER_BIOME);
-    this.state.biomeOffset = ((targetIdx - base) % BIOMES.length + BIOMES.length) % BIOMES.length;
+    if (!forceUnlock && !this.isBiomeUnlocked(targetIdx)) return null;
+    if (forceUnlock) {
+      this.state.unlockedAxeTier = Math.max(this.state.unlockedAxeTier, targetIdx);
+    }
+    this.state.currentBiomeIdx = targetIdx;
     this.save();
     return BIOMES[targetIdx];
   }
 
   /**
-   * Every 4th tree (index 3, 7, 11, 15...) is a Monumental Titan Boss Tree!
+   * Every 5th tree (index 4, 9, 14, 19...) is a Monumental Titan Boss Tree!
    */
   isBossTree(treeNumber) {
     return (treeNumber + 1) % TREES_PER_BIOME === 0;
   }
 
   /**
-   * Gentle depth multiplier — Stone & Iron trees ALREADY have huge base durability (14–52 chops!),
-   * so depth scaling stays fair while rewarding axe upgrades!
+   * Toughness scales with current Biome Tier + gentle depth ramp!
    */
   getToughnessMultiplier(treeNumber) {
-    return 1.0 + treeNumber * 0.08 + Math.floor(treeNumber / TREES_PER_BIOME) * 0.14;
+    return 1.0 + this.state.currentBiomeIdx * 0.24 + Math.min(1.2, treeNumber * 0.035);
   }
 
   treesUntilNextBoss() {
@@ -526,27 +573,26 @@ export class ProgressionManager {
   }
 
   addWood(amount) {
+    const before = this.canAffordNextAxe();
     this.state.wood += Math.max(1, Math.round(amount));
     this.save();
+    return {
+      justAffordedNextAxe: !before && this.canAffordNextAxe(),
+    };
   }
 
   recordTreeFelled(baseReward) {
-    const prevBiomeIdx = this.getBiomeIndexForTree(this.state.treesFelled);
+    const before = this.canAffordNextAxe();
     this.state.treesFelled += 1;
     this.state.wood += Math.max(1, Math.round(baseReward));
-    const nextBiomeIdx = this.getBiomeIndexForTree(this.state.treesFelled);
     this.save();
     return {
-      biomeChanged: nextBiomeIdx !== prevBiomeIdx,
-      newBiome: BIOMES[nextBiomeIdx],
+      justAffordedNextAxe: !before && this.canAffordNextAxe(),
     };
   }
 
   canAffordAnything() {
-    const nextAxeIdx = this.state.unlockedAxeTier + 1;
-    if (nextAxeIdx < AXE_TIERS.length && this.state.wood >= AXE_TIERS[nextAxeIdx].cost) {
-      return true;
-    }
+    if (this.canAffordNextAxe()) return true;
     for (const sk of SKILL_DEFS) {
       const lv = this.state.skills[sk.id];
       if (lv < sk.maxLevel && this.state.wood >= sk.costs[lv]) {
@@ -561,7 +607,7 @@ export class ProgressionManager {
     if (tierIdx <= this.state.unlockedAxeTier) {
       this.state.equippedAxeTier = tierIdx;
       this.save();
-      return 'equipped';
+      return { status: 'equipped', unlockedBiomeIdx: null };
     }
     if (tierIdx !== this.state.unlockedAxeTier + 1) return false;
     const cost = AXE_TIERS[tierIdx].cost;
@@ -569,8 +615,13 @@ export class ProgressionManager {
     this.state.wood -= cost;
     this.state.unlockedAxeTier = tierIdx;
     this.state.equippedAxeTier = tierIdx;
+    // Buying the next axe UNLOCKS & advances directly into the new difficulty region!
+    const unlockedBiomeIdx = tierIdx < BIOMES.length ? tierIdx : null;
+    if (unlockedBiomeIdx !== null) {
+      this.state.currentBiomeIdx = unlockedBiomeIdx;
+    }
     this.save();
-    return 'forged';
+    return { status: 'forged', unlockedBiomeIdx };
   }
 
   buySkill(skillId) {

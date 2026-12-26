@@ -37,6 +37,8 @@ const titanPipsEl = document.getElementById('titan-pips');
 const forgeBtn = document.getElementById('forge-btn');
 const forgeBtnLabel = document.getElementById('forge-btn-label');
 const forgeDot = document.getElementById('forge-dot');
+const firstAxeArrow = document.getElementById('first-axe-arrow');
+const firstAxeArrowText = document.getElementById('first-axe-arrow-text');
 const forgeBackdrop = document.getElementById('forge-backdrop');
 const closeForgeBtn = document.getElementById('close-forge-btn');
 const langBtn = document.getElementById('lang-btn');
@@ -168,7 +170,25 @@ function refreshHud() {
   forgeBtn.classList.toggle('can-upgrade', canBuy);
   forgeDot.hidden = !canBuy;
 
+  // Show pointing arrow right under Forge when player has NEVER bought a new axe yet & now has enough wood!
+  if (firstAxeArrow) {
+    firstAxeArrowText.textContent = prog.t('firstAxeArrow');
+    firstAxeArrow.hidden = drawerOpen || !prog.needsFirstAxeArrow();
+  }
+
   if (drawerOpen) renderForgeDrawer();
+}
+
+function notifyNextAxeReady() {
+  if (PROMO_MODE) return;
+  const nextAxe = prog.nextAxeToBuy;
+  const nextBiome = prog.nextLockedBiome;
+  if (!nextAxe) return;
+  audio.playForgeUnlock(false);
+  const sub = nextBiome
+    ? prog.t('readyForgeSub')(nextAxe.name[prog.lang], nextBiome.name[prog.lang])
+    : nextAxe.name[prog.lang];
+  showMilestoneBanner(prog.t('readyForgeKicker'), sub, 3000);
 }
 
 const AXE_SWATCHES = ['#7a7874', '#d8e7f2', '#d4a652', '#ff9933', '#60f2cc', '#ff5a1f'];
@@ -184,21 +204,29 @@ function renderForgeDrawer() {
   langBtn.textContent = lang === 'zh' ? 'EN' : '中文';
   resetBtn.textContent = prog.t('reset');
 
-  // 6 Biome Travel Cards (lets players explore Stone Forest & Iron Forest anytime!)
+  // 6 Biome Cards — strictly locked until player forges the corresponding Axe Tier!
   biomeListEl.innerHTML = '';
   const curBiomeId = prog.currentBiome.id;
   BIOMES.forEach((b, idx) => {
+    const unlocked = prog.isBiomeUnlocked(idx);
     const isCur = b.id === curBiomeId;
+    const reqAxe = AXE_TIERS[idx];
     const chip = document.createElement('button');
     chip.type = 'button';
-    chip.className = `biome-chip${isCur ? ' active' : ''}`;
+    chip.className = `biome-chip${isCur ? ' active' : ''}${unlocked ? '' : ' locked'}`;
     chip.dataset.biomeIdx = String(idx);
+    chip.disabled = !unlocked;
+    const tagText = !unlocked
+      ? prog.t('lockedNeed')(reqAxe ? reqAxe.name[lang] : '')
+      : isCur
+        ? `${prog.t('currentBiomeTag')} · ${b.hardnessTag[lang]}`
+        : b.hardnessTag[lang];
     chip.innerHTML = `
       <div class="biome-chip-top">
         <span class="tier-swatch" style="background:${b.swatch}"></span>
         <span class="biome-chip-name">${b.name[lang]}</span>
       </div>
-      <div class="biome-chip-tag">${isCur ? `${prog.t('currentBiomeTag')} · ` : ''}${b.hardnessTag[lang]}</div>
+      <div class="biome-chip-tag">${tagText}</div>
     `;
     biomeListEl.appendChild(chip);
   });
@@ -212,7 +240,7 @@ function renderForgeDrawer() {
     const canAfford = isNext && prog.state.wood >= tier.cost;
 
     const card = document.createElement('div');
-    card.className = `upgrade-card${equipped ? ' equipped' : ''}${!unlocked && !isNext ? ' locked' : ''}`;
+    card.className = `upgrade-card${equipped ? ' equipped' : ''}${canAfford ? ' next-ready' : ''}${!unlocked && !isNext ? ' locked' : ''}`;
 
     const btnHtml = equipped
       ? `<button type="button" class="card-action state-tag" disabled>${prog.t('owned')}</button>`
@@ -274,6 +302,7 @@ function openForgeDrawer() {
   drawerOpen = true;
   pointerActive = false;
   isLongPressing = false;
+  if (firstAxeArrow) firstAxeArrow.hidden = true;
   renderForgeDrawer();
   forgeBackdrop.hidden = false;
 }
@@ -281,6 +310,7 @@ function openForgeDrawer() {
 function closeForgeDrawer() {
   drawerOpen = false;
   forgeBackdrop.hidden = true;
+  refreshHud();
 }
 
 forgeBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -289,6 +319,14 @@ forgeBtn.addEventListener('click', (e) => {
   if (drawerOpen) closeForgeDrawer();
   else openForgeDrawer();
 });
+
+if (firstAxeArrow) {
+  firstAxeArrow.addEventListener('pointerdown', (e) => e.stopPropagation());
+  firstAxeArrow.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openForgeDrawer();
+  });
+}
 
 closeForgeBtn.addEventListener('click', closeForgeDrawer);
 forgeBackdrop.addEventListener('click', (e) => {
@@ -315,16 +353,30 @@ axeListEl.addEventListener('click', (e) => {
   if (res) {
     const tier = prog.currentAxe;
     stopChainsawSawing();
-    if (axe) axe.applyTier(tier, res === 'forged');
+    if (axe) axe.applyTier(tier, res.status === 'forged');
     if (tier.isChainsaw) {
       audio.playChainsawStartup();
     } else {
-      audio.playForgeUnlock(res === 'forged');
+      audio.playForgeUnlock(res.status === 'forged');
     }
-    refreshHud();
-    if (res === 'forged') {
+    if (res.status === 'forged' && res.unlockedBiomeIdx !== null) {
+      // Buying the next axe immediately unlocks & enters the new higher-difficulty region!
+      const unlockedBiome = BIOMES[res.unlockedBiomeIdx];
+      enterBiomeScene(unlockedBiome, true);
+      audio.playBiomeFanfare();
       closeForgeDrawer();
-      showMilestoneBanner(prog.t('axeUnlock'), tier.name[prog.lang], 2200);
+      refreshHud();
+      showMilestoneBanner(
+        prog.t('unlockComboKicker'),
+        prog.t('unlockComboTitle')(unlockedBiome.name[prog.lang]),
+        3000
+      );
+    } else {
+      refreshHud();
+      if (res.status === 'forged') {
+        closeForgeDrawer();
+        showMilestoneBanner(prog.t('axeUnlock'), tier.name[prog.lang], 2200);
+      }
     }
   }
 });
@@ -341,7 +393,7 @@ skillListEl.addEventListener('click', (e) => {
 
 biomeListEl.addEventListener('click', (e) => {
   const chip = e.target.closest('[data-biome-idx]');
-  if (!chip) return;
+  if (!chip || chip.disabled) return;
   const idx = Number(chip.dataset.biomeIdx);
   travelToBiomeAndRefresh(idx);
 });
@@ -597,12 +649,7 @@ function advanceToNextTree() {
   }
 }
 
-function travelToBiomeAndRefresh(targetIdx) {
-  if (BIOMES[targetIdx]?.id === prog.currentBiome.id) {
-    closeForgeDrawer();
-    return;
-  }
-  const newBiome = prog.travelToBiome(targetIdx);
+function enterBiomeScene(newBiome, immediate = true) {
   if (!newBiome) return;
 
   if (activeTree) {
@@ -626,7 +673,7 @@ function travelToBiomeAndRefresh(targetIdx) {
   lastSpeciesId = null;
   nextSpawnZ = playerPos.z - 3.4;
 
-  world.setBiome(newBiome, true);
+  world.setBiome(newBiome, immediate);
   for (let i = 0; i < MAX_QUEUED_TREES + 1; i++) {
     spawnNextTreeInQueue();
   }
@@ -645,7 +692,18 @@ function travelToBiomeAndRefresh(targetIdx) {
   gamePhase = 'chopping';
   bufferedChop = null;
   slowMoTimer = 0;
+}
 
+function travelToBiomeAndRefresh(targetIdx) {
+  if (!prog.isBiomeUnlocked(targetIdx)) return;
+  if (BIOMES[targetIdx]?.id === prog.currentBiome.id) {
+    closeForgeDrawer();
+    return;
+  }
+  const newBiome = prog.travelToBiome(targetIdx);
+  if (!newBiome) return;
+
+  enterBiomeScene(newBiome, true);
   audio.playBiomeFanfare();
   closeForgeDrawer();
   refreshHud();
@@ -736,7 +794,7 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
     vfx.spawnCritBurst(info.impactWorld, info.blowDir, currentTier.sparkColor, true);
     if (!PROMO_MODE) {
       const bonus = prog.critWoodBonus;
-      prog.addWood(bonus);
+      const { justAffordedNextAxe } = prog.addWood(bonus);
       const critLabel =
         info.materialType === 'iron'
           ? prog.t('ironCritWord')
@@ -745,6 +803,7 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
             : prog.t('critWord');
       spawnFloatingPop(`${critLabel} +${bonus}`, info.impactWorld, 'crit');
       refreshHud();
+      if (justAffordedNextAxe) notifyNextAxeReady();
     }
   } else if (currentTier.embers && info.materialType === 'wood') {
     vfx.spawnCritBurst(info.impactWorld, info.blowDir, currentTier.sparkColor, false);
@@ -764,14 +823,11 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
       }
 
       const reward = info.woodReward;
-      const { biomeChanged, newBiome } = prog.recordTreeFelled(reward);
+      const { justAffordedNextAxe } = prog.recordTreeFelled(reward);
       spawnFloatingPop(`+${reward} ${prog.t('woodUnit')}`, info.impactWorld, 'timber');
       refreshHud();
-
-      if (biomeChanged) {
-        world.setBiome(newBiome, false);
-        audio.playBiomeFanfare();
-        showMilestoneBanner(prog.t('zoneUnlock'), newBiome.name[prog.lang], 3000);
+      if (justAffordedNextAxe) {
+        notifyNextAxeReady();
       }
     }
   }
@@ -1262,7 +1318,7 @@ async function init() {
     const qBiome = (urlParams.get('biome') || '').toLowerCase();
     if (qBiome) {
       const matchIdx = BIOMES.findIndex((b) => b.id === qBiome || b.id.startsWith(qBiome));
-      if (matchIdx >= 0) prog.travelToBiome(matchIdx);
+      if (matchIdx >= 0) prog.travelToBiome(matchIdx, true);
     }
     const qTry = (urlParams.get('try') || '').toLowerCase();
     if (qTry === 'chainsaw') {
@@ -1327,6 +1383,7 @@ async function init() {
     if (soundBtn) soundBtn.style.display = 'none';
     if (hudTop) hudTop.style.display = 'none';
     if (forgeBtn) forgeBtn.style.display = 'none';
+    if (firstAxeArrow) firstAxeArrow.style.display = 'none';
     if (loadingVeil) loadingVeil.remove();
 
     stepFrame(1 / 60, 0);

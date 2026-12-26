@@ -72,6 +72,17 @@
     </button>
   </div>
 
+  <!-- First-time animated arrow callout pointing right at Forge when player first has enough wood for a new axe -->
+  <button id="first-axe-arrow" type="button" hidden>
+    <span class="arrow-pointer" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="12" y1="19" x2="12" y2="5"></line>
+        <polyline points="6 11 12 5 18 11"></polyline>
+      </svg>
+    </span>
+    <span id="first-axe-arrow-text">木头够了！点这里买新斧头解锁新区域</span>
+  </button>
+
   <!-- Brief milestone / biome / Titan tree banner (auto-fades cleanly) -->
   <div id="milestone-banner" aria-hidden="true">
     <div id="milestone-kicker" class="ms-kicker"></div>
@@ -104,11 +115,11 @@
       </div>
 
       <div class="drawer-scroll">
-        <div id="biome-section-title" class="section-heading">林区前往（石林/铁林极耐砍）</div>
-        <div id="biome-list" class="biome-grid"></div>
-
-        <div id="axe-section-title" class="section-heading">斧头进化</div>
+        <div id="axe-section-title" class="section-heading">工具进化（买新斧解锁新区域）</div>
         <div id="axe-list" class="card-list"></div>
+
+        <div id="biome-section-title" class="section-heading">林区进度（需购买对应斧头解锁）</div>
+        <div id="biome-list" class="biome-grid"></div>
 
         <div id="skill-section-title" class="section-heading">手感强化</div>
         <div id="skill-list" class="card-list"></div>
