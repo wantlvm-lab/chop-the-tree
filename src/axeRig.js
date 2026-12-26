@@ -44,9 +44,6 @@ export class FirstPersonAxe {
     this._buildTierAttachments();
 
     // Build detailed animated PBR Heavy Timber Chainsaw (ultimate tier!)
-    this.chainsawGroup = this._buildChainsawModel(metalBarMat);
-    this.chainsawGroup.visible = false;
-    this.root.add(this.chainsawGroup);
     this.isChainsaw = false;
     this.chainsawSawing = false;
     this.chainsawSide = 'right';
@@ -54,6 +51,9 @@ export class FirstPersonAxe {
     this.chainPhase = 0;
     this.chainSpeed = 4.2;
     this._chainDummy = new THREE.Object3D();
+    this.chainsawGroup = this._buildChainsawModel(metalBarMat);
+    this.chainsawGroup.visible = false;
+    this.root.add(this.chainsawGroup);
 
     // Subtle sunlit / elemental air-slash motion arc ribbon visible at peak swing velocity
     this.slashMat = new THREE.MeshBasicMaterial({
