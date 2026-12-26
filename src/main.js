@@ -30,6 +30,8 @@ const iconSoundOff = document.getElementById('icon-sound-off');
 
 const hudTop = document.getElementById('hud-top');
 const woodCountEl = document.getElementById('wood-count');
+const felledCountEl = document.getElementById('felled-count');
+const felledUnitEl = document.getElementById('felled-unit');
 const biomeLabelEl = document.getElementById('biome-label');
 const titanPipsEl = document.getElementById('titan-pips');
 const forgeBtn = document.getElementById('forge-btn');
@@ -134,6 +136,16 @@ function refreshHud() {
   soundBtn.setAttribute('aria-label', prog.t('soundLabel'));
   swipeHintLabel.textContent = prog.t('hint');
   woodCountEl.textContent = String(prog.state.wood);
+  const prevFelled = felledCountEl.textContent;
+  const nextFelled = String(prog.state.treesFelled);
+  felledCountEl.textContent = nextFelled;
+  felledUnitEl.textContent = lang === 'zh' ? '棵' : '';
+  if (prevFelled !== nextFelled && prog.state.treesFelled > 0) {
+    const stat = felledCountEl.parentElement;
+    stat.classList.remove('pop');
+    void stat.offsetWidth;
+    stat.classList.add('pop');
+  }
 
   const biome = prog.currentBiome;
   const isBossNow = activeTree && activeTree.isBoss;

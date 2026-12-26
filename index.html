@@ -17,15 +17,26 @@
   <!-- Ephemeral floating crit / timber popups -->
   <div id="float-layer" aria-hidden="true"></div>
 
-  <!-- Minimal top-left progression pill: timber count + subtle 5-step biome/titan pips -->
+  <!-- Minimal top-left progression pill: timber + trees felled counter + 5-step biome/titan pips -->
   <div id="hud-top">
     <div class="hud-wood-row">
-      <svg class="wood-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <ellipse cx="7" cy="12" rx="3.5" ry="5.5"></ellipse>
-        <path d="M7 6.5h10c1.9 0 3.5 2.46 3.5 5.5s-1.6 5.5-3.5 5.5H7"></path>
-        <circle cx="7" cy="12" r="1.2" fill="currentColor" stroke="none"></circle>
-      </svg>
-      <span id="wood-count">0</span>
+      <span class="hud-stat">
+        <svg class="wood-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <ellipse cx="7" cy="12" rx="3.5" ry="5.5"></ellipse>
+          <path d="M7 6.5h10c1.9 0 3.5 2.46 3.5 5.5s-1.6 5.5-3.5 5.5H7"></path>
+          <circle cx="7" cy="12" r="1.2" fill="currentColor" stroke="none"></circle>
+        </svg>
+        <span id="wood-count">0</span>
+      </span>
+      <span class="hud-divider" aria-hidden="true"></span>
+      <span class="hud-stat hud-trees-stat">
+        <svg class="tree-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3l-5.5 7h3.2L6 16h12l-3.7-6h3.2L12 3z"></path>
+          <path d="M12 16v5"></path>
+        </svg>
+        <span id="felled-count">0</span>
+        <span id="felled-unit" class="felled-unit">棵</span>
+      </span>
     </div>
     <div class="hud-biome-row">
       <span id="biome-label">清晨松林</span>

@@ -101,16 +101,51 @@ body {
 .hud-wood-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 17px;
+  gap: 9px;
+  font-size: 16.5px;
   font-weight: 800;
   line-height: 1;
 }
 
+.hud-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hud-divider {
+  width: 1px;
+  height: 13px;
+  background: rgba(255, 248, 228, 0.22);
+}
+
 .wood-icon {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   color: #e9c275;
+}
+
+.tree-icon {
+  width: 16px;
+  height: 16px;
+  color: #8fd47c;
+}
+
+.felled-unit {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(242, 236, 218, 0.72);
+  margin-left: -2px;
+}
+
+.hud-trees-stat.pop {
+  animation: countPop 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes countPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.24); color: #b7f5a6; }
+  100% { transform: scale(1); }
 }
 
 .hud-biome-row {
