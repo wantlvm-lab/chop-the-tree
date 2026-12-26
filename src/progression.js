@@ -25,7 +25,7 @@ export const TEXT = {
     treesFelled: '已伐',
     axeSection: '工具进化（买新斧解锁新区域）',
     skillsSection: '手感强化',
-    biomesSection: '林区进度（需购买对应斧头解锁）',
+    biomesSection: '林区进度（已解锁每 4 棵自动轮换）',
     owned: '当前装备',
     currentBiomeTag: '当前',
     travel: '前往',
@@ -67,7 +67,7 @@ export const TEXT = {
     treesFelled: 'Felled',
     axeSection: 'Tool Evolution (Unlocks New Regions)',
     skillsSection: 'Chopping Craft',
-    biomesSection: 'Forest Regions (Buy Next Axe to Unlock)',
+    biomesSection: 'Regions (Unlocked auto-rotate every 4 trees)',
     owned: 'Equipped',
     currentBiomeTag: 'Here',
     travel: 'Go',
@@ -120,7 +120,7 @@ export const AXE_TIERS = [
     id: 'steel',
     name: { zh: '精钢猎斧', en: 'Forged Steel Axe' },
     desc: { zh: '镜面冷钢利刃 1.45× · 解锁【琥珀枫谷】', en: '1.45× cleave · Unlocks Golden Autumn Valley' },
-    cost: 18,
+    cost: 15,
     power: 1.45,
     speed: 1.1,
     slashColor: 0xe6f6ff,
@@ -131,7 +131,7 @@ export const AXE_TIERS = [
     id: 'twinbit',
     name: { zh: '双刃伐木战斧', en: 'Twin-Bit Lumber Axe' },
     desc: { zh: '北美双面重刃 2.25× · 解锁【暮色巨杉林】', en: '2.25× cleave · Unlocks Twilight Redwood Grove' },
-    cost: 75,
+    cost: 50,
     power: 2.25,
     speed: 1.18,
     slashColor: 0xffe9b5,
@@ -142,7 +142,7 @@ export const AXE_TIERS = [
     id: 'sunforged',
     name: { zh: '熔金秘钢斧', en: 'Sunforged Gold Axe' },
     desc: { zh: '黑曜炽金重刃 3.55× · 解锁【磐石石林】', en: '3.55× cleave · Unlocks Petrified Stone Forest' },
-    cost: 240,
+    cost: 130,
     power: 3.55,
     speed: 1.28,
     slashColor: 0xffb84d,
@@ -153,7 +153,7 @@ export const AXE_TIERS = [
     id: 'celestial',
     name: { zh: '苍穹星陨巨斧', en: 'Celestial Relic Axe' },
     desc: { zh: '翡翠星辉圣刃 5.6× · 解锁【铸铁巨林】', en: '5.6× cleave · Unlocks Forged Iron Forest' },
-    cost: 680,
+    cost: 280,
     power: 5.6,
     speed: 1.4,
     slashColor: 0x7effd4,
@@ -164,7 +164,7 @@ export const AXE_TIERS = [
     id: 'chainsaw',
     name: { zh: '狂暴工业电锯', en: 'Heavy Timber Chainsaw' },
     desc: { zh: '终极双冲程链锯 · 解锁【月影圣木林】', en: 'Ultimate 2-stroke chainsaw · Unlocks Moonlit Spirit Woods' },
-    cost: 1500,
+    cost: 600,
     power: 2.35,
     speed: 1.45,
     isChainsaw: true,
@@ -175,7 +175,7 @@ export const AXE_TIERS = [
 ];
 
 /**
- * 3 Clean Tactile Upgrades with deep, gradual pacing
+ * 3 Clean Tactile Upgrades with balanced pacing matching the 600-timber endgame
  */
 export const SKILL_DEFS = [
   {
@@ -183,29 +183,29 @@ export const SKILL_DEFS = [
     name: { zh: '刃口锋利', en: 'Razor Edge' },
     desc: { zh: '每斧切口深度 +14%', en: '+14% bite depth per swing' },
     maxLevel: 10,
-    costs: [10, 22, 40, 68, 105, 155, 220, 305, 415, 560],
+    costs: [10, 18, 30, 48, 72, 105, 145, 195, 255, 330],
   },
   {
     id: 'tempo',
     name: { zh: '挥斧节奏', en: 'Swift Tempo' },
     desc: { zh: '挥砍与长按连砍速度 +8%', en: '+8% swing & hold-chop speed' },
     maxLevel: 8,
-    costs: [12, 26, 48, 82, 130, 195, 285, 410],
+    costs: [12, 22, 36, 56, 84, 120, 165, 220],
   },
   {
     id: 'sweetspot',
     name: { zh: '木结暴击', en: 'Weak-Spot Crit' },
     desc: { zh: '砍中发光木结造成更强暴击与额外木材', en: 'Stronger crits & bonus timber on glowing knots' },
     maxLevel: 8,
-    costs: [14, 30, 56, 95, 150, 225, 330, 470],
+    costs: [14, 26, 44, 68, 100, 140, 190, 255],
   },
 ];
 
 /**
  * 6 Atmospheric Forest Biomes including Petrified Stone Forest & Forged Iron Forest!
- * Cycles automatically every 5 trees (4 normal + 1 Titan Boss), or players can jump straight in via Forge.
+ * Automatically rotates every 4 trees (3 normal + 1 Titan Boss) across all unlocked regions!
  */
-export const TREES_PER_BIOME = 5;
+export const TREES_PER_BIOME = 4;
 
 export const BIOMES = [
   {

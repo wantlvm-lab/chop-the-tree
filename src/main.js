@@ -661,6 +661,11 @@ function advanceToNextTree() {
   gamePhase = 'walking';
   bufferedChop = null;
 
+  // Failsafe sync: guarantee the atmosphere & surrounding forest smoothly match the active biome!
+  if (!PROMO_MODE && world && world.targetBiome?.id !== prog.currentBiome.id) {
+    world.setBiome(prog.currentBiome, false);
+  }
+
   refreshHud();
 
   // Announce Monumental Titan Boss Tree cleanly as you approach it!
