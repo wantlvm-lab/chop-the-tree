@@ -790,6 +790,31 @@ export class ChopAudioEngine {
   }
 
   /**
+   * Grand Elden-Ring-inspired golden victory fanfare when destroying the World Tree!
+   */
+  playVictoryFanfare() {
+    this.vibrate([45, 25, 65, 25, 95]);
+    if (!this._ensureRunning()) return;
+    const t = this.ctx.currentTime + 0.04;
+    const notes = [261.63, 329.63, 392.0, 493.88, 523.25, 659.25, 783.99];
+    notes.forEach((f, idx) => {
+      const st = t + idx * 0.095;
+      const osc = this.ctx.createOscillator();
+      osc.type = idx < 2 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(f, st);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, st);
+      g.gain.linearRampToValueAtTime(idx >= 4 ? 0.22 : 0.16, st + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, st + 1.6);
+      osc.connect(g);
+      g.connect(this.master);
+      this._autoCleanup(osc, [osc, g]);
+      osc.start(st);
+      osc.stop(st + 1.65);
+    });
+  }
+
+  /**
    * Iconic pull-cord rip + roaring 2-stroke engine fire-up BRAAAP when forging/equipping the Chainsaw!
    */
   playChainsawStartup() {

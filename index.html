@@ -131,6 +131,34 @@
     </div>
   </div>
 
+  <!-- Grand Finale Victory Overlay shown after destroying the Golden World Tree -->
+  <div id="victory-backdrop" hidden>
+    <div id="victory-card" role="dialog" aria-modal="true">
+      <div class="victory-crest" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2l2.6 5.4L20.5 8l-4.3 4.1 1.1 5.9L12 15.2 6.7 18l1.1-5.9L3.5 8l5.9-.6L12 2z"></path>
+        </svg>
+      </div>
+      <div id="victory-kicker" class="victory-kicker">已通关 · 传奇伐木者</div>
+      <h1 id="victory-title" class="victory-title">你已经把世界之树摧毁！</h1>
+      <p id="victory-sub" class="victory-sub">黄金纪元已然落幕，整片秘境林海皆臣服于你的刃下。</p>
+      <div class="victory-stats">
+        <div class="v-stat">
+          <span id="victory-felled-val" class="v-val">0</span>
+          <span id="victory-felled-lbl" class="v-lbl">总砍倒树木</span>
+        </div>
+        <div class="v-stat">
+          <span id="victory-wood-val" class="v-val">0</span>
+          <span id="victory-wood-lbl" class="v-lbl">拥有木材</span>
+        </div>
+      </div>
+      <div class="victory-actions">
+        <button id="victory-continue-btn" type="button" class="v-btn primary">继续无尽伐木</button>
+        <button id="victory-restart-btn" type="button" class="v-btn secondary">重新开始</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Clean loading veil -->
   <div id="loading-veil">
     <div class="loading-dot"></div>

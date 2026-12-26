@@ -55,6 +55,16 @@ const skillListEl = document.getElementById('skill-list');
 const milestoneBanner = document.getElementById('milestone-banner');
 const milestoneKicker = document.getElementById('milestone-kicker');
 const milestoneTitle = document.getElementById('milestone-title');
+const victoryBackdrop = document.getElementById('victory-backdrop');
+const victoryKickerEl = document.getElementById('victory-kicker');
+const victoryTitleEl = document.getElementById('victory-title');
+const victorySubEl = document.getElementById('victory-sub');
+const victoryFelledValEl = document.getElementById('victory-felled-val');
+const victoryFelledLblEl = document.getElementById('victory-felled-lbl');
+const victoryWoodValEl = document.getElementById('victory-wood-val');
+const victoryWoodLblEl = document.getElementById('victory-wood-lbl');
+const victoryContinueBtn = document.getElementById('victory-continue-btn');
+const victoryRestartBtn = document.getElementById('victory-restart-btn');
 
 const IS_MOBILE =
   !PROMO_MODE &&
@@ -90,6 +100,8 @@ const audio = new ChopAudioEngine();
 const prog = new ProgressionManager();
 
 let drawerOpen = false;
+let victoryOpen = false;
+let pendingVictoryModal = false;
 let bannerTimer = null;
 const dismissedArrowKeys = new Set();
 
@@ -175,7 +187,7 @@ function refreshHud() {
   // Dismisses cleanly once the player opens Forge to inspect it, until the next new upgrade milestone unlocks.
   if (firstAxeArrow) {
     const prompt = prog.getForgeArrowPrompt();
-    if (prompt && !drawerOpen && !dismissedArrowKeys.has(prompt.key)) {
+    if (prompt && !drawerOpen && !victoryOpen && !dismissedArrowKeys.has(prompt.key)) {
       firstAxeArrowText.textContent = prompt.text;
       firstAxeArrow.hidden = false;
     } else {
@@ -315,6 +327,7 @@ function renderForgeDrawer() {
 }
 
 function openForgeDrawer() {
+  if (victoryOpen) return;
   audio.unlock();
   stopChainsawSawing();
   drawerOpen = true;
@@ -333,6 +346,54 @@ function closeForgeDrawer() {
   forgeBackdrop.hidden = true;
   refreshHud();
 }
+
+function showVictoryOverlay() {
+  if (PROMO_MODE || victoryOpen) return;
+  stopChainsawSawing(true);
+  if (drawerOpen) {
+    drawerOpen = false;
+    forgeBackdrop.hidden = true;
+  }
+  if (milestoneBanner) milestoneBanner.classList.remove('show');
+  victoryOpen = true;
+  pendingVictoryModal = false;
+  pointerActive = false;
+  isLongPressing = false;
+  heldKeySide = null;
+  if (firstAxeArrow) firstAxeArrow.hidden = true;
+
+  victoryKickerEl.textContent = prog.t('worldTreeFallenKicker');
+  victoryTitleEl.textContent = prog.t('worldTreeFallenTitle');
+  victorySubEl.textContent = prog.t('victorySub');
+  victoryFelledValEl.textContent =
+    prog.lang === 'zh' ? `${prog.state.treesFelled} 棵` : String(prog.state.treesFelled);
+  victoryFelledLblEl.textContent = prog.t('victoryFelledLbl');
+  victoryWoodValEl.textContent = String(prog.state.wood);
+  victoryWoodLblEl.textContent = prog.t('victoryWoodLbl');
+  victoryContinueBtn.textContent = prog.t('victoryContinue');
+  victoryRestartBtn.textContent = prog.t('victoryRestart');
+
+  victoryBackdrop.hidden = false;
+  audio.playVictoryFanfare();
+}
+
+function closeVictoryOverlay() {
+  victoryOpen = false;
+  victoryBackdrop.hidden = true;
+  if (gamePhase === 'watching_fall') {
+    advanceToNextTree();
+  }
+  refreshHud();
+}
+
+victoryContinueBtn.addEventListener('click', closeVictoryOverlay);
+victoryRestartBtn.addEventListener('click', () => {
+  prog.reset();
+  const cleanUrl = new URL(window.location.href);
+  cleanUrl.searchParams.delete('try');
+  cleanUrl.searchParams.delete('biome');
+  window.location.href = cleanUrl.toString();
+});
 
 forgeBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
 forgeBtn.addEventListener('click', (e) => {
@@ -744,11 +805,11 @@ function travelToBiomeAndRefresh(targetIdx) {
 }
 
 function requestChop(side, hitY = 1.04) {
-  if (drawerOpen) return;
+  if (drawerOpen || victoryOpen) return;
   audio.unlock();
 
   if (gamePhase === 'watching_fall') {
-    if (treeHasCrashed && fallWatchTimer > 0.35) {
+    if (!pendingVictoryModal && treeHasCrashed && fallWatchTimer > 0.35) {
       advanceToNextTree();
     }
     return;
@@ -869,6 +930,7 @@ function processImpact(impactSide, hitY, powerMult = 1.0, isContinuousSaw = fals
       spawnFloatingPop(`+${gained} ${prog.t('woodUnit')}${multTag}`, info.impactWorld, 'timber');
       refreshHud();
       if (wasWorldTree) {
+        pendingVictoryModal = true;
         world.setBiome(newBiome, false);
         audio.playBiomeFanfare();
         showMilestoneBanner(prog.t('worldTreeFallenKicker'), prog.t('worldTreeFallenTitle'), 3600);
@@ -949,7 +1011,7 @@ const SWIPE_THRESHOLD = 30;
 const LONG_PRESS_MS = 210;
 
 canvas.addEventListener('pointerdown', (e) => {
-  if (drawerOpen) return;
+  if (drawerOpen || victoryOpen) return;
   if (pointerActive && e.pointerId !== pointerId) return;
   audio.unlock();
   pointerActive = true;
@@ -965,7 +1027,7 @@ canvas.addEventListener('pointerdown', (e) => {
 
   // Chainsaw responds INSTANTLY on finger-down like squeezing a real throttle trigger!
   if (prog.currentAxe.isChainsaw) {
-    if (gamePhase === 'watching_fall' && treeHasCrashed && fallWatchTimer > 0.35) {
+    if (!pendingVictoryModal && gamePhase === 'watching_fall' && treeHasCrashed && fallWatchTimer > 0.35) {
       advanceToNextTree();
     } else if (gamePhase === 'chopping' && activeTree && !activeTree.severed) {
       chainsawTriggerDown = true;
@@ -1059,7 +1121,7 @@ function handlePointerEnd(e) {
     if (isChainsawSawingNow && gamePhase === 'chopping' && activeTree && !activeTree.severed) {
       chainsawBurstTimer = Math.max(chainsawBurstTimer, 0.22);
     }
-  } else if (!drawerOpen && !hasSwiped && !isLongPressing && elapsedMs < 340 && Math.hypot(dx, dy) < SWIPE_THRESHOLD) {
+  } else if (!drawerOpen && !victoryOpen && !hasSwiped && !isLongPressing && elapsedMs < 340 && Math.hypot(dx, dy) < SWIPE_THRESHOLD) {
     const side = e.clientX < window.innerWidth * 0.5 ? 'left' : 'right';
     const hitY = screenYToTrunkHitY(e.clientY);
     requestChop(side, hitY);
@@ -1083,7 +1145,7 @@ window.addEventListener('keydown', (e) => {
     closeForgeDrawer();
     return;
   }
-  if (drawerOpen) return;
+  if (drawerOpen || victoryOpen) return;
   if (e.code === 'KeyA' || e.code === 'ArrowLeft') {
     heldKeySide = 'left';
     if (!e.repeat) requestChop('left');
@@ -1186,23 +1248,24 @@ function stepFrame(rawDt, elapsed) {
   let sawSide = 'right';
   let sawHitY = 1.04;
 
+  const modalOpen = drawerOpen || victoryOpen;
   if (chainsawEquipped) {
-    if (!drawerOpen && (chainsawTriggerDown || pointerActive) && gamePhase === 'chopping' && activeTree && !activeTree.severed) {
+    if (!modalOpen && (chainsawTriggerDown || pointerActive) && gamePhase === 'chopping' && activeTree && !activeTree.severed) {
       wantsContinuousSaw = true;
       sawSide = currentX < window.innerWidth * 0.5 ? 'left' : 'right';
       sawHitY = screenYToTrunkHitY(currentY);
       chainsawBurstSide = sawSide;
       chainsawBurstHitY = sawHitY;
-    } else if (!drawerOpen && heldKeySide && gamePhase === 'chopping' && activeTree && !activeTree.severed) {
+    } else if (!modalOpen && heldKeySide && gamePhase === 'chopping' && activeTree && !activeTree.severed) {
       wantsContinuousSaw = true;
       sawSide = heldKeySide === 'alt' ? 'right' : heldKeySide;
       sawHitY = 1.04;
       chainsawBurstSide = sawSide;
       chainsawBurstHitY = sawHitY;
-    } else if (!drawerOpen && pointerActive && gamePhase === 'watching_fall' && treeHasCrashed && fallWatchTimer > 0.5) {
+    } else if (!modalOpen && !pendingVictoryModal && pointerActive && gamePhase === 'watching_fall' && treeHasCrashed && fallWatchTimer > 0.5) {
       advanceToNextTree();
     }
-  } else if (!drawerOpen && pointerActive && !hasSwiped) {
+  } else if (!modalOpen && pointerActive && !hasSwiped) {
     if (!isLongPressing && performance.now() - startTime >= LONG_PRESS_MS) {
       isLongPressing = true;
       if (axe) axe.setDragPreview(0);
@@ -1214,11 +1277,11 @@ function stepFrame(rawDt, elapsed) {
         if (axe && !axe.isSwinging) {
           executeChop(holdSide, holdHitY);
         }
-      } else if (gamePhase === 'watching_fall' && treeHasCrashed && fallWatchTimer > 0.5) {
+      } else if (!pendingVictoryModal && gamePhase === 'watching_fall' && treeHasCrashed && fallWatchTimer > 0.5) {
         advanceToNextTree();
       }
     }
-  } else if (!drawerOpen && heldKeySide && gamePhase === 'chopping' && activeTree && !activeTree.severed && axe && !axe.isSwinging) {
+  } else if (!modalOpen && heldKeySide && gamePhase === 'chopping' && activeTree && !activeTree.severed && axe && !axe.isSwinging) {
     const kSide =
       heldKeySide === 'alt'
         ? (lastAltSide = lastAltSide === 'left' ? 'right' : 'left')
@@ -1229,7 +1292,7 @@ function stepFrame(rawDt, elapsed) {
   // Tick active Chainsaw tap/swipe thrust-burst timer
   if (chainsawBurstTimer > 0) {
     chainsawBurstTimer = Math.max(0, chainsawBurstTimer - rawDt);
-    if (!wantsContinuousSaw && chainsawEquipped && !drawerOpen && gamePhase === 'chopping' && activeTree && !activeTree.severed) {
+    if (!wantsContinuousSaw && chainsawEquipped && !modalOpen && gamePhase === 'chopping' && activeTree && !activeTree.severed) {
       wantsContinuousSaw = true;
       sawSide = chainsawBurstSide;
       sawHitY = chainsawBurstHitY;
@@ -1271,7 +1334,12 @@ function stepFrame(rawDt, elapsed) {
 
   if (gamePhase === 'watching_fall') {
     fallWatchTimer += dt;
-    if ((treeHasCrashed && fallWatchTimer > 1.05) || fallWatchTimer > 3.2) {
+    if (pendingVictoryModal) {
+      // Wait for the colossal Golden World Tree to crash onto the earth, then present the Victory screen!
+      if ((treeHasCrashed && fallWatchTimer > 1.35) || fallWatchTimer > 4.2) {
+        showVictoryOverlay();
+      }
+    } else if (!victoryOpen && ((treeHasCrashed && fallWatchTimer > 1.05) || fallWatchTimer > 3.2)) {
       advanceToNextTree();
     }
   } else if (gamePhase === 'walking') {
@@ -1454,6 +1522,7 @@ async function init() {
     if (hudTop) hudTop.style.display = 'none';
     if (forgeBtn) forgeBtn.style.display = 'none';
     if (firstAxeArrow) firstAxeArrow.style.display = 'none';
+    if (victoryBackdrop) victoryBackdrop.style.display = 'none';
     if (loadingVeil) loadingVeil.remove();
 
     stepFrame(1 / 60, 0);
